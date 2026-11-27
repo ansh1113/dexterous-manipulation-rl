@@ -1,0 +1,17 @@
+<!-- Training object. Any object XML must define a body named "object" with a freejoint.
+     Only primitive geoms (box/sphere/capsule/cylinder/ellipsoid) are supported so that
+     domain randomization can rescale them at runtime without recompiling. -->
+<mujoco model="cube">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+  </asset>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom name="object_g0" type="box" size="0.03 0.03 0.03" material="object_mat" mass="0.1"
+        condim="4" priority="1" friction="1.0 0.01 0.001"/>
+    </body>
+  </worldbody>
+</mujoco>

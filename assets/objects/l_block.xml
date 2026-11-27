@@ -1,0 +1,19 @@
+<!-- Irregular, non-convex, asymmetric object: an L-shaped block made of two boxes plus a nub. -->
+<mujoco model="l_block">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+  </asset>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom name="object_g0" type="box" size="0.035 0.016 0.016" pos="0 -0.012 0" material="object_mat" mass="0.06"
+        condim="4" priority="1" friction="1.0 0.01 0.001"/>
+      <geom name="object_g1" type="box" size="0.016 0.022 0.016" pos="0.019 0.026 0" material="object_mat" mass="0.03"
+        condim="4" priority="1" friction="1.0 0.01 0.001"/>
+      <geom name="object_g2" type="capsule" size="0.009 0.012" pos="-0.024 -0.012 0.022" material="object_mat" mass="0.01"
+        condim="4" priority="1" friction="1.0 0.01 0.001"/>
+    </body>
+  </worldbody>
+</mujoco>

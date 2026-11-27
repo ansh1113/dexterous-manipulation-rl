@@ -1,0 +1,10 @@
+mujoco>=3.3
+torch>=2.3
+gymnasium>=1.0
+numpy>=1.26
+pyyaml
+tensorboard
+imageio
+pillow
+matplotlib
+scikit-learn

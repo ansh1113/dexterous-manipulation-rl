@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+runs/*/tb/
+runs/*/checkpoints/*.pt
+!runs/*/checkpoints/best.pt
+*.log
+.DS_Store
+MUJOCO_LOG.TXT
+logs/
