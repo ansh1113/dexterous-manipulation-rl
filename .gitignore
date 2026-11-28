@@ -7,3 +7,6 @@ runs/*/checkpoints/*.pt
 .DS_Store
 MUJOCO_LOG.TXT
 logs/
+results/gifs/
+runs/abl_*/checkpoints/
+runs/abl_*/DONE

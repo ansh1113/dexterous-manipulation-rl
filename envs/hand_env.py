@@ -60,6 +60,8 @@ class EnvConfig:
     init_qpos_noise: float = 0.05
     settle_steps: int = 40              # physics steps to let the object settle at reset
     max_target_angle_deg: float = 180.0
+    action_delay: int = 0               # fixed control-step delay between the policy's action and its execution (stress test)
+    action_delay_max: int = 0           # GPU training: per-episode delay drawn from {0..action_delay_max} (latency DR)
     reward: RewardConfig = field(default_factory=RewardConfig)
     dr: DRConfig = field(default_factory=DRConfig)
 
@@ -141,6 +143,8 @@ class ShadowHandReorientEnv(gym.Env):
         self.obs_noise_rot = np.array([1.0, 0, 0, 0])
         self.ep_return = 0.0
         self.min_err = np.pi
+        self.sum_da2 = 0.0                  # sum over steps of ||a_t - a_{t-1}||^2 (smoothness metric)
+        self.action_queue: list[np.ndarray] = []
 
     def _new_goal(self):
         cur = self.data.qpos[self.obj_qadr + 3: self.obj_qadr + 7].copy()
@@ -174,6 +178,7 @@ class ShadowHandReorientEnv(gym.Env):
         d.ctrl[:] = ctrl
         self.prev_target = ctrl.copy()
         self.prev_action = self._ctrl_to_action(ctrl)
+        self.action_queue = [self.prev_action.copy() for _ in range(c.action_delay)]
         mujoco.mj_forward(m, d)
         for _ in range(c.settle_steps):
             mujoco.mj_step(m, d)
@@ -194,7 +199,11 @@ class ShadowHandReorientEnv(gym.Env):
     def step(self, action: np.ndarray):
         m, d, c, rc = self.model, self.data, self.cfg, self.cfg.reward
         a = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
-        target = self.ctrl_lo + 0.5 * (a + 1.0) * (self.ctrl_hi - self.ctrl_lo)
+        a_exec = a
+        if c.action_delay > 0:  # execute the action chosen `action_delay` steps ago
+            self.action_queue.append(a)
+            a_exec = self.action_queue.pop(0)
+        target = self.ctrl_lo + 0.5 * (a_exec + 1.0) * (self.ctrl_hi - self.ctrl_lo)
         target = c.action_ema * target + (1.0 - c.action_ema) * self.prev_target
         self.prev_target = target
         d.ctrl[:] = target
@@ -216,7 +225,9 @@ class ShadowHandReorientEnv(gym.Env):
             r_orient = rc.orient_weight * np.exp(-rc.orient_exp_k * err)
         r_pos = -rc.pos_weight * dist
         r_contact = rc.contact_weight * self.contact_flags.mean()
-        r_smooth = -rc.smooth_weight * float(np.sum((a - self.prev_action) ** 2))
+        da2 = float(np.sum((a - self.prev_action) ** 2))
+        self.sum_da2 += da2
+        r_smooth = -rc.smooth_weight * da2
         r_action = -rc.action_weight * float(np.sum(a ** 2))
         reward = r_orient + r_pos + r_contact + r_smooth + r_action
         self.prev_action = a
@@ -254,6 +265,7 @@ class ShadowHandReorientEnv(gym.Env):
                 final_err=err, min_err=self.min_err,
                 goal_outcomes=list(self.goal_outcomes), time_to_success=list(self.time_to_success),
                 tip_contact_rate=self.tip_contact_steps / max(self.t, 1),
+                action_delta_sq=self.sum_da2 / max(self.t, 1),
             )
         return self._get_obs(), float(reward), terminated, truncated, info
 

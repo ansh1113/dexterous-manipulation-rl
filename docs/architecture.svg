@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 610" width="1200" height="610" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#3d4a52"/>
+    </marker>
+    <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c4553a"/>
+    </marker>
+    <style>
+      .t { font-size: 15px; font-weight: 700; fill: #1d2b33; }
+      .s { font-size: 12.5px; fill: #33434d; }
+      .m { font-size: 12px; fill: #33434d; font-family: Menlo, Consolas, monospace; }
+      .l { font-size: 12px; fill: #3d4a52; font-style: italic; }
+      .lr { font-size: 12px; fill: #c4553a; font-style: italic; }
+      .a { stroke: #3d4a52; stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+      .ar { stroke: #c4553a; stroke-width: 1.6; fill: none; stroke-dasharray: 6 4; marker-end: url(#ahr); }
+    </style>
+  </defs>
+  <rect width="1200" height="610" fill="#ffffff"/>
+
+  <!-- action loop back to the simulator -->
+  <path class="a" d="M1060,60 L1060,28 L155,28 L155,58"/>
+  <text class="l" x="520" y="22">20 joint-position targets drive the actuators</text>
+
+  <!-- simulator -->
+  <rect x="20" y="60" width="270" height="305" rx="10" fill="#e8f1f2" stroke="#264653" stroke-width="1.5"/>
+  <text class="t" x="35" y="85">Simulation (GPU)</text>
+  <text class="s" x="35" y="106">MuJoCo Warp: 8,192 Shadow Hands</text>
+  <text class="s" x="35" y="122">stepped in parallel on one RTX 4090</text>
+  <text class="s" x="35" y="138">20 Hz control (10 × 5 ms physics)</text>
+  <rect x="33" y="152" width="244" height="118" rx="7" fill="#ffffff" stroke="#264653" stroke-opacity="0.5"/>
+  <text class="t" x="45" y="173" style="font-size:13.5px">Domain randomization</text>
+  <text class="s" x="45" y="192">54 physics parameters per episode:</text>
+  <text class="s" x="45" y="208">object mass, size, friction; joint</text>
+  <text class="s" x="45" y="224">damping, armature; motor gains and</text>
+  <text class="s" x="45" y="240">force limits; gravity tilt</text>
+  <text class="s" x="45" y="258">+ noise on every observation</text>
+  <rect x="33" y="280" width="244" height="74" rx="7" fill="#ffffff" stroke="#264653" stroke-opacity="0.5"/>
+  <text class="t" x="45" y="301" style="font-size:13.5px">Automatic curriculum</text>
+  <text class="s" x="45" y="320">max target rotation 45° → 180°,</text>
+  <text class="s" x="45" y="336">+15° once 70% of goals succeed</text>
+
+  <!-- observation -->
+  <rect x="340" y="60" width="270" height="140" rx="10" fill="#ffffff" stroke="#264653" stroke-width="1.5"/>
+  <text class="t" x="355" y="85">Observation o (104)</text>
+  <text class="s" x="355" y="106">joint angles + velocities (noisy)  48</text>
+  <text class="s" x="355" y="123">fingertip positions  15</text>
+  <text class="s" x="355" y="140">object pose + velocity (noisy)  13</text>
+  <text class="s" x="355" y="157">target + relative rotation  8</text>
+  <text class="s" x="355" y="174">previous action  20</text>
+  <text class="l" x="355" y="192">what a real robot could sense</text>
+
+  <!-- privileged -->
+  <rect x="340" y="220" width="270" height="145" rx="10" fill="#fff6f3" stroke="#c4553a" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text class="t" x="355" y="245">Privileged state s (77)</text>
+  <text class="s" x="355" y="266">true object pose, rotation error  13</text>
+  <text class="s" x="355" y="283">success-hold progress  1</text>
+  <text class="s" x="355" y="300">fingertip contacts + forces  10</text>
+  <text class="s" x="355" y="317">all randomized physics params  54</text>
+  <text class="lr" x="355" y="345">simulator-only: never given to the actor</text>
+
+  <!-- actor / critic -->
+  <rect x="660" y="60" width="230" height="120" rx="10" fill="#eaf5ee" stroke="#2a7d5f" stroke-width="1.5"/>
+  <text class="t" x="675" y="85">Actor π(a | o)</text>
+  <text class="m" x="675" y="108">104 → 512 → 256 → 256 → 20</text>
+  <text class="s" x="675" y="128">ELU MLP, diagonal Gaussian</text>
+  <text class="s" x="675" y="145">running obs normalization</text>
+  <text class="l" x="675" y="166">the deployed policy</text>
+
+  <rect x="660" y="240" width="230" height="125" rx="10" fill="#fdf3e1" stroke="#b7862a" stroke-width="1.5"/>
+  <text class="t" x="675" y="265">Critic V(o, s)</text>
+  <text class="m" x="675" y="288">181 → 512 → 512 → 256 → 1</text>
+  <text class="s" x="675" y="308">sees o and the privileged s</text>
+  <text class="s" x="675" y="325">(asymmetric actor-critic)</text>
+  <text class="l" x="675" y="350">training only</text>
+
+  <!-- action -->
+  <rect x="940" y="60" width="240" height="140" rx="10" fill="#ffffff" stroke="#264653" stroke-width="1.5"/>
+  <text class="t" x="955" y="85">Action (20)</text>
+  <text class="s" x="955" y="106">one value per actuator in [-1, 1]</text>
+  <text class="s" x="955" y="123">→ joint-position targets</text>
+  <text class="s" x="955" y="140">→ low-pass filter</text>
+  <text class="m" x="955" y="158">  q* ← ½·new + ½·previous</text>
+  <text class="s" x="955" y="178">4 coupled finger joints via tendons</text>
+
+  <!-- PPO -->
+  <rect x="340" y="420" width="840" height="170" rx="10" fill="#f4f4f8" stroke="#4a4e69" stroke-width="1.5"/>
+  <text class="t" x="358" y="446">PPO, written from scratch in PyTorch (everything stays on the GPU)</text>
+  <text class="s" x="358" y="470">rollout: 8,192 envs × 16 steps = 131k transitions per update · reward divided by running return std</text>
+  <text class="s" x="358" y="490">advantages: GAE (γ = 0.99, λ = 0.95), bootstrapped through time-limit truncations</text>
+  <text class="s" x="358" y="510">update: 5 epochs × 4 minibatches · clipped surrogate (ε = 0.2) · clipped value loss · grad-norm clip 1.0</text>
+  <text class="s" x="358" y="530">learning rate adapts to keep KL(π_old, π) near 0.016 · no entropy bonus · action-bounds penalty</text>
+  <text class="s" x="358" y="556">reward: 1/(θ + 0.1) − 10·|object − palm| + 0.1·contacts − 0.01·|Δa|² + 250 per goal reached − 50 if dropped</text>
+  <text class="l" x="358" y="578">θ = rotation error to the target; a goal counts when θ &lt; 5.7° for 10 consecutive steps, then a new target appears</text>
+
+  <!-- arrows -->
+  <path class="a" d="M290,130 L338,130"/>
+  <path class="ar" d="M290,300 L338,300"/>
+  <path class="a" d="M610,115 L658,115"/>
+  <path class="a" d="M610,175 C635,175 635,275 658,275"/>
+  <path class="ar" d="M610,315 L658,315"/>
+  <path class="a" d="M890,115 L938,115"/>
+  <path class="a" d="M775,365 L775,418"/>
+  <text class="l" x="783" y="398">values → advantages</text>
+  <path class="a" d="M155,365 L155,505 L338,505"/>
+  <text class="l" x="165" y="495">rollouts (o, s, a, r)</text>
+  <path class="a" d="M1060,420 L1060,240 L912,240 L912,150 L893,150"/>
+  <text class="l" x="1068" y="320">gradient updates</text>
+  <text class="l" x="1068" y="336">(actor and critic)</text>
+</svg>

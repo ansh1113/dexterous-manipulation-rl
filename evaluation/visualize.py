@@ -94,7 +94,8 @@ def record_episode(ac, env, max_angle_deg: float, angle_band=None, tries: int = 
             with torch.no_grad():
                 a, _ = ac.act(torch.as_tensor(obs)[None], deterministic=True)
             obs, r, term, trunc, info = env.step(a[0].numpy())
-            n_succ += int(info["success_now"])
+            if env.cfg.resample_goal_on_success or n_succ == 0:  # single-goal: keep filming, stop counting
+                n_succ += int(info["success_now"])
             lines = [f"target rotation {goal_deg:5.1f} deg", f"error {np.rad2deg(info['orient_err']):5.1f} deg",
                      f"t = {env.t * 0.05:4.1f} s"]
             if env.cfg.resample_goal_on_success:
@@ -145,17 +146,12 @@ def make_gifs(ckpt: str, object_name: str | None = None, prefix: str = ""):
     if frames:
         save_gif(frames, RES / "gifs" / f"{prefix}{obj}_failure.gif")
         meta["failure"] = m
+    # multi-goal: the first episode (seed 10000), not cherry-picked
     multi = _make_env(env_cfg, 0, resample_goal_on_success=True, max_steps=400)
-    best = None
-    for k in range(6):
-        frames, m = record_episode(ac, multi, 180.0, None, tries=1 + k) if k == 0 else record_episode(
-            ac, multi, 180.0, None, tries=1)
-        multi.reset(seed=999 + k)
-        if frames and (best is None or m["n_success"] > best[1]["n_success"]):
-            best = (frames, m)
-    if best:
-        save_gif(best[0], RES / "gifs" / f"{prefix}{obj}_multi_goal.gif")
-        meta["multi_goal"] = best[1]
+    frames, m = record_episode(ac, multi, 180.0, None, tries=1)
+    if frames:
+        save_gif(frames, RES / "gifs" / f"{prefix}{obj}_multi_goal.gif")
+        meta["multi_goal"] = m
     json.dump(meta, open(RES / "gifs" / f"{prefix}{obj}_gifs.json", "w"), indent=2, default=float)
 
 
@@ -186,16 +182,18 @@ def plot_contacts(eval_jsons: list[str], out: Path):
 
 # --------------------------------------------------------------------------------- t-SNE
 def plot_tsne(ckpt: str, out: Path, episodes: int = 60):
-    """Actor's last hidden layer, coloured by which die face the *target* puts on top."""
+    """t-SNE of the actor's last hidden layer over multi-goal rollouts, one embedding coloured three ways:
+    remaining rotation error, number of fingertips touching the object, and the world axis the object
+    still has to rotate about. Shows what the policy's internal state is organised by."""
     from sklearn.manifold import TSNE
 
     from evaluation.evaluate import load_policy
-    from models.utils import quat_to_mat
+    from models.utils import quat_conj, quat_mul
     ac, cfg, _ = load_policy(ckpt)
     env_cfg = copy.deepcopy(cfg["env"])
     env = _make_env(env_cfg, 7, resample_goal_on_success=True)
     env.set_max_target_angle(np.pi)
-    feats, faces = [], []
+    feats, errs, ncon, axes_ = [], [], [], []
     for ep in range(episodes):
         obs, _ = env.reset(seed=500 + ep)
         done = False
@@ -204,22 +202,34 @@ def plot_tsne(ckpt: str, out: Path, episodes: int = 60):
             with torch.no_grad():
                 feats.append(ac.actor_features(o)[0].numpy())
                 a, _ = ac.act(o, deterministic=True)
-            R = quat_to_mat(env.target_quat)
-            faces.append(int(np.argmax(np.abs(R[2, :])) * 2 + (R[2, np.argmax(np.abs(R[2, :]))] < 0)))
+            q = env.data.qpos[env.obj_qadr + 3: env.obj_qadr + 7]
+            rel = quat_mul(env.target_quat, quat_conj(q))
+            rel = rel if rel[0] >= 0 else -rel
+            errs.append(np.rad2deg(2 * np.arccos(np.clip(rel[0], -1, 1))))
+            axes_.append(int(np.argmax(np.abs(rel[1:]))))
+            ncon.append(int(env.contact_flags.sum()))
             obs, r, te, tr, _ = env.step(a[0].numpy())
             done = te or tr
     X = np.array(feats)[::3]
-    y = np.array(faces)[::3]
+    err, nc, ax_ = np.array(errs)[::3], np.array(ncon)[::3], np.array(axes_)[::3]
     Z = TSNE(n_components=2, perplexity=40, init="pca", random_state=0).fit_transform(X)
-    names = ["+x up", "-x up", "+y up", "-y up", "+z up", "-z up"]
-    fig, ax = plt.subplots(figsize=(6, 5))
-    for k in range(6):
-        s = y == k
-        ax.scatter(Z[s, 0], Z[s, 1], s=3, alpha=0.6, label=names[k])
-    ax.legend(markerscale=4, frameon=False, title="target: which face up")
-    ax.set_title("t-SNE of actor hidden state")
-    ax.set_xticks([])
-    ax.set_yticks([])
+    fig, axs = plt.subplots(1, 3, figsize=(15, 4.8))
+    sc = axs[0].scatter(Z[:, 0], Z[:, 1], c=np.minimum(err, 120), s=3, cmap="viridis_r", alpha=0.8)
+    fig.colorbar(sc, ax=axs[0], label="remaining rotation to target (deg, clipped at 120)")
+    axs[0].set_title("coloured by remaining rotation error")
+    sc = axs[1].scatter(Z[:, 0], Z[:, 1], c=nc, s=3, cmap="magma", vmin=0, vmax=5, alpha=0.8)
+    fig.colorbar(sc, ax=axs[1], label="fingertips touching the object")
+    axs[1].set_title("coloured by number of fingertip contacts")
+    for k, (name, col) in enumerate(zip(["x", "y", "z"], ["#e76f51", "#2a9d8f", "#264653"])):
+        m = ax_ == k
+        axs[2].scatter(Z[m, 0], Z[m, 1], s=3, alpha=0.6, color=col, label=f"mostly about world {name}")
+    axs[2].legend(markerscale=4, frameon=False, fontsize=8)
+    axs[2].set_title("coloured by axis of the remaining rotation")
+    for a_ in axs:
+        a_.set_xticks([])
+        a_.set_yticks([])
+        a_.grid(False)
+    fig.suptitle(f"t-SNE of the actor's last hidden layer ({len(X)} states from {episodes} multi-goal episodes)")
     fig.tight_layout()
     fig.savefig(out)
     print(f"wrote {out}")

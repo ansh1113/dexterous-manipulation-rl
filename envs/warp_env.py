@@ -143,6 +143,12 @@ class WarpReorientEnv:
         self.target_quat = z(4)
         self.prev_action = z(m.nu)
         self.prev_target = z(m.nu)
+        # latency randomization: each episode executes the action chosen `delay` steps ago,
+        # delay ~ U{0..action_delay_max}. act_hist[:, k] is the action from k steps back.
+        self.delay_max = int(c.action_delay_max)
+        if self.delay_max > 0:
+            self.act_hist = z(self.delay_max + 1, m.nu)
+            self.delay = z(dt=torch.long)
         self.ep_return = z()
         self.min_err = z()
         self.tip_steps = z(5)
@@ -275,6 +281,9 @@ class WarpReorientEnv:
         self.ctrl[ids] = ctrl
         self.prev_target[ids] = ctrl
         self.prev_action[ids] = 2.0 * (ctrl - self.ctrl_lo) / (self.ctrl_hi - self.ctrl_lo) - 1.0
+        if self.delay_max > 0:
+            self.act_hist[ids] = self.prev_action[ids, None, :]
+            self.delay[ids] = torch.randint(0, self.delay_max + 1, (n,), device=self.device, generator=self.gen)
         for buf in (self.t, self.goal_steps, self.hold, self.n_success, self.ep_return, self.tip_steps,
                     self.contact_flags, self.contact_force):
             buf[ids] = 0
@@ -291,7 +300,11 @@ class WarpReorientEnv:
     def step(self, action: torch.Tensor):
         c, rc = self.cfg, self.cfg.reward
         a = action.clamp(-1.0, 1.0)
-        target = self.ctrl_lo + 0.5 * (a + 1.0) * (self.ctrl_hi - self.ctrl_lo)
+        a_exec = a
+        if self.delay_max > 0:
+            self.act_hist = torch.cat([a[:, None], self.act_hist[:, :-1]], 1)
+            a_exec = self.act_hist[torch.arange(self.N, device=self.device), self.delay]
+        target = self.ctrl_lo + 0.5 * (a_exec + 1.0) * (self.ctrl_hi - self.ctrl_lo)
         target = c.action_ema * target + (1.0 - c.action_ema) * self.prev_target
         self.prev_target = target
         self.ctrl.copy_(target)

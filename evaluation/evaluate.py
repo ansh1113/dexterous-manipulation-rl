@@ -46,7 +46,7 @@ def mean_ci(x) -> tuple[float, float, float]:
 
 def load_policy(ckpt_path: str):
     from models.actor_critic import ActorCritic
-    ck = torch.load(ckpt_path, weights_only=False)
+    ck = torch.load(ckpt_path, weights_only=False, map_location="cpu")
     cfg = ck["config"]
     obs_dim, priv_dim, act_dim = ck["dims"]
     m = cfg["model"]
@@ -93,6 +93,7 @@ def summarize_single(eps: list[dict]) -> dict:
         time_to_success_s=mean_ci(np.array(tts) * 0.05),
         goal_angle_deg=mean_ci(np.rad2deg([e["goal_outcomes"][0][1] for e in eps if e["goal_outcomes"]])),
         tip_contact_rate=np.mean([e["tip_contact_rate"] for e in eps], 0).tolist(),
+        action_delta_sq=mean_ci([e["action_delta_sq"] for e in eps]),
     )
     return out
 
@@ -101,7 +102,8 @@ def summarize_multi(eps: list[dict]) -> dict:
     cs = [e["n_success"] for e in eps]
     drops = int(sum(e["dropped"] for e in eps))
     return dict(episodes=len(eps), consecutive_successes=mean_ci(cs), median_consecutive=float(np.median(cs)),
-                max_consecutive=int(max(cs)), drop_rate=drops / len(eps), drop_ci=wilson(drops, len(eps)))
+                max_consecutive=int(max(cs)), drop_rate=drops / len(eps), drop_ci=wilson(drops, len(eps)),
+                action_delta_sq=mean_ci([e["action_delta_sq"] for e in eps]))
 
 
 def evaluate(ckpt: str, objects: list[str], episodes: int, seed: int, dr: bool, out: Path | None,
