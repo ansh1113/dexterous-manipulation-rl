@@ -83,9 +83,12 @@ def record_episode(ac, env, max_angle_deg: float, angle_band=None, tries: int = 
                    camera: str = "side", want=None):
     """Roll out one deterministic episode; optionally reject seeds until the goal angle is in `angle_band`
     and the outcome matches `want` ('success' / 'failure' / None)."""
+    from training.history import ObsHistory
+    hist = ObsHistory(env.cfg.obs_history)
     env.set_max_target_angle(np.deg2rad(max_angle_deg))
     for attempt in range(tries):
         obs, _ = env.reset(seed=10_000 + attempt)
+        obs = hist.reset(obs[None])[0]
         if angle_band and not (angle_band[0] <= np.rad2deg(env.goal_angle) <= angle_band[1]):
             continue
         frames, done, post, info, n_succ = [], False, 0, {}, 0
@@ -94,6 +97,7 @@ def record_episode(ac, env, max_angle_deg: float, angle_band=None, tries: int = 
             with torch.no_grad():
                 a, _ = ac.act(torch.as_tensor(obs)[None], deterministic=True)
             obs, r, term, trunc, info = env.step(a[0].numpy())
+            obs = hist.push(obs[None], None)[0]
             if env.cfg.resample_goal_on_success or n_succ == 0:  # single-goal: keep filming, stop counting
                 n_succ += int(info["success_now"])
             lines = [f"target rotation {goal_deg:5.1f} deg", f"error {np.rad2deg(info['orient_err']):5.1f} deg",
@@ -125,34 +129,38 @@ def save_gif(frames, path: Path, fps: int = 20):
     print(f"wrote {path} ({len(frames)} frames)")
 
 
-def make_gifs(ckpt: str, object_name: str | None = None, prefix: str = ""):
+def make_gifs(ckpt: str, object_name: str | None = None, prefix: str = "", delay: int = 0,
+              multi_only: bool = False):
     from evaluation.evaluate import load_policy
     ac, cfg, _ = load_policy(ckpt)
     env_cfg = copy.deepcopy(cfg["env"])
     env_cfg["dr"]["enabled"] = False  # nominal physics for clean videos
+    env_cfg["dr"]["procedural_shapes"] = False
+    env_cfg.update(action_delay=int(delay), action_delay_max=0)  # fixed actuation delay (control steps)
     if object_name:
         env_cfg["object"] = object_name
     obj = env_cfg["object"]
+    tag = f"{obj}_delay{delay * 50}ms" if delay else obj
     single = _make_env(env_cfg, 0, resample_goal_on_success=False)
     meta = {}
-    for label, band in [("easy", (20, 50)), ("medium", (80, 110)), ("hard", (150, 180))]:
+    for label, band in ([] if multi_only else [("easy", (20, 50)), ("medium", (80, 110)), ("hard", (150, 180))]):
         frames, m = record_episode(ac, single, 180.0, band, want="success")
         if frames is None:
             frames, m = record_episode(ac, single, 180.0, band)
         if frames:
-            save_gif(frames, RES / "gifs" / f"{prefix}{obj}_{label}.gif")
+            save_gif(frames, RES / "gifs" / f"{prefix}{tag}_{label}.gif")
             meta[label] = m
-    frames, m = record_episode(ac, single, 180.0, None, want="failure")
+    frames, m = (None, None) if multi_only else record_episode(ac, single, 180.0, None, want="failure")
     if frames:
-        save_gif(frames, RES / "gifs" / f"{prefix}{obj}_failure.gif")
+        save_gif(frames, RES / "gifs" / f"{prefix}{tag}_failure.gif")
         meta["failure"] = m
     # multi-goal: the first episode (seed 10000), not cherry-picked
     multi = _make_env(env_cfg, 0, resample_goal_on_success=True, max_steps=400)
     frames, m = record_episode(ac, multi, 180.0, None, tries=1)
     if frames:
-        save_gif(frames, RES / "gifs" / f"{prefix}{obj}_multi_goal.gif")
+        save_gif(frames, RES / "gifs" / f"{prefix}{tag}_multi_goal.gif")
         meta["multi_goal"] = m
-    json.dump(meta, open(RES / "gifs" / f"{prefix}{obj}_gifs.json", "w"), indent=2, default=float)
+    json.dump(meta, open(RES / "gifs" / f"{prefix}{tag}_gifs.json", "w"), indent=2, default=float)
 
 
 # --------------------------------------------------------------------------------- contacts
@@ -190,12 +198,17 @@ def plot_tsne(ckpt: str, out: Path, episodes: int = 60):
     from evaluation.evaluate import load_policy
     from models.utils import quat_conj, quat_mul
     ac, cfg, _ = load_policy(ckpt)
-    env_cfg = copy.deepcopy(cfg["env"])
+    from evaluation.evaluate import bench_env
+    env_cfg = bench_env(cfg["env"], delay=0)  # same conditions for every policy: cube, standard ranges, no delay
+    env_cfg["object"] = "cube"
     env = _make_env(env_cfg, 7, resample_goal_on_success=True)
     env.set_max_target_angle(np.pi)
+    from training.history import ObsHistory
+    hist = ObsHistory(env.cfg.obs_history)
     feats, errs, ncon, axes_ = [], [], [], []
     for ep in range(episodes):
         obs, _ = env.reset(seed=500 + ep)
+        obs = hist.reset(obs[None])[0]
         done = False
         while not done:
             o = torch.as_tensor(obs)[None]
@@ -209,6 +222,7 @@ def plot_tsne(ckpt: str, out: Path, episodes: int = 60):
             axes_.append(int(np.argmax(np.abs(rel[1:]))))
             ncon.append(int(env.contact_flags.sum()))
             obs, r, te, tr, _ = env.step(a[0].numpy())
+            obs = hist.push(obs[None], None)[0]
             done = te or tr
     X = np.array(feats)[::3]
     err, nc, ax_ = np.array(errs)[::3], np.array(ncon)[::3], np.array(axes_)[::3]
@@ -244,11 +258,13 @@ def main():
     ap.add_argument("--prefix", default="")
     ap.add_argument("--evals", nargs="*", default=[])
     ap.add_argument("--out", default=None)
+    ap.add_argument("--delay", type=int, default=0, help="gifs: fixed actuation delay in 50 ms control steps")
+    ap.add_argument("--multi-only", action="store_true", help="gifs: only the multi-goal clip")
     a = ap.parse_args()
     if a.what == "curves":
         plot_curves(a.runs, Path(a.out or RES / "training_curves.png"))
     elif a.what == "gifs":
-        make_gifs(a.ckpt, a.object, a.prefix)
+        make_gifs(a.ckpt, a.object, a.prefix, a.delay, a.multi_only)
     elif a.what == "contacts":
         plot_contacts(a.evals, Path(a.out or RES / "contact_heatmap.png"))
     elif a.what == "tsne":

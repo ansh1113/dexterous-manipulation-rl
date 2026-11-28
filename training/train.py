@@ -132,6 +132,7 @@ def train(cfg: dict, run_dir: Path, resume: str | None = None):
     csv_path = run_dir / "metrics.csv"
     csv_file, csv_writer = None, None
 
+    assert int(cfg["env"].get("obs_history", 1)) == 1, "observation history is implemented in the GPU trainer only"
     obs, priv = venv.reset()
     obs_t, priv_t = torch.as_tensor(obs), torch.as_tensor(priv)
     total = int(cfg["total_steps"])

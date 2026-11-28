@@ -1,12 +1,22 @@
 .venv/
 __pycache__/
-runs/*/tb/
-runs/*/checkpoints/*.pt
-!runs/*/checkpoints/best.pt
 *.log
 .DS_Store
 MUJOCO_LOG.TXT
 logs/
+.claude/settings.local.json
+
+# runs: keep configs and training logs; keep only the final checkpoints of the reported policies
+runs/*/tb/
+runs/*/STATUS
+runs/*/DONE
+runs/*/checkpoints/*.pt
+!runs/gpu_full/checkpoints/latest.pt
+!runs/v3_s*/checkpoints/latest.pt
+!runs/v4_s*/checkpoints/latest.pt
+runs/v2_s2_peek/
+runs/v4_2B_s*/
+
+# large intermediates
 results/gifs/
-runs/abl_*/checkpoints/
-runs/abl_*/DONE
+results/*.pt

@@ -37,6 +37,7 @@ def _noise(cfg, v):
 
 def _delay(cfg, v):
     cfg["action_delay"] = int(v)
+    cfg["action_delay_max"] = 0  # fixed delay (a policy trained with random delay would otherwise keep drawing it)
 
 
 # name -> (label, values, training range (lo, hi), how to apply a value)
@@ -55,9 +56,10 @@ FACTORS = {
 
 
 def run(ckpt: str, episodes: int, seed: int, workers: int, out: Path):
-    from evaluation.evaluate import load_policy, run_episodes, summarize_single
+    from evaluation.evaluate import bench_env, load_policy, run_episodes, summarize_single
     ac, cfg, _ = load_policy(ckpt)
-    base = copy.deepcopy(cfg["env"])
+    # every policy is stressed from the same base: the standard benchmark ranges, no latency, the cube
+    base = bench_env(cfg["env"], delay=0)
     base.update(object="cube", resample_goal_on_success=False)
     base["dr"]["enabled"] = True
     report = dict(ckpt=ckpt, episodes=episodes, factors={})

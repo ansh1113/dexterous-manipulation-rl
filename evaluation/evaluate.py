@@ -8,6 +8,11 @@ Two protocols:
 
     python -m evaluation.evaluate --ckpt runs/full/checkpoints/latest.pt
     python -m evaluation.evaluate --ckpt ... --objects cube cylinder sphere l_block --episodes 200
+
+Benchmark mode (--bench): every policy is tested under the SAME conditions, whatever it was trained
+on: the randomization ranges of configs/gpu.yaml (v1's training ranges) and a fixed actuation delay
+(--delay, in 50 ms control steps). Without --bench each policy is tested on its own training ranges.
+    python -m evaluation.evaluate --ckpt ... --bench --delay 1 --objects cube capsule --episodes 200
 """
 from __future__ import annotations
 
@@ -61,15 +66,19 @@ def run_episodes(ac, env_cfg: dict, episodes: int, max_angle_deg: float, seed: i
                  deterministic: bool = True) -> list[dict]:
     """Run exactly `episodes` episodes in parallel (one per env) and return their summaries."""
     from envs.vec_env import SubprocVecEnv
+    from training.history import ObsHistory
+    hist = ObsHistory(env_cfg.get("obs_history", 1))
     venv = SubprocVecEnv(env_cfg, episodes, num_workers, seed=seed)
     venv.set_max_angle(np.deg2rad(max_angle_deg))
     obs, priv = venv.reset()
+    obs = hist.reset(obs)
     results: list[dict | None] = [None] * episodes
     try:
         while any(r is None for r in results):
             with torch.no_grad():
                 a, _ = ac.act(torch.as_tensor(obs), deterministic=deterministic)
             obs, priv, rew, term, trunc, fobs, fpriv, eps, err = venv.step(a.numpy())
+            obs = hist.push(obs, np.asarray(term) | np.asarray(trunc))
             for i, e in enumerate(eps):
                 if e is not None and results[i] is None:
                     results[i] = e
@@ -106,12 +115,28 @@ def summarize_multi(eps: list[dict]) -> dict:
                 action_delta_sq=mean_ci([e["action_delta_sq"] for e in eps]))
 
 
+BENCH_CONFIG = ROOT / "configs" / "gpu.yaml"
+
+
+def bench_env(env_cfg: dict, delay: int) -> dict:
+    """Standard test conditions: v1's randomization ranges and a fixed delay, for any policy."""
+    import yaml
+    std = yaml.safe_load(open(BENCH_CONFIG))["env"]["dr"]
+    c = copy.deepcopy(env_cfg)
+    c["dr"] = dict(std, object_mass_log=False, procedural_shapes=False)
+    c.update(action_delay=int(delay), action_delay_max=0)
+    return c
+
+
 def evaluate(ckpt: str, objects: list[str], episodes: int, seed: int, dr: bool, out: Path | None,
-             num_workers: int = 10, multi_goal: bool = True) -> dict:
+             num_workers: int = 10, multi_goal: bool = True, bench: bool = False, delay: int = 0) -> dict:
     ac, cfg, ck = load_policy(ckpt)
     base = copy.deepcopy(cfg["env"])
+    if bench:
+        base = bench_env(base, delay)
     base["dr"]["enabled"] = dr
-    report = dict(ckpt=str(ckpt), train_steps=ck["steps"], curriculum=ck["curriculum"], dr=dr, results={})
+    report = dict(ckpt=str(ckpt), train_steps=ck["steps"], curriculum=ck["curriculum"], dr=dr,
+                  bench=bench, delay=delay if bench else None, results={})
     for obj in objects:
         env_cfg = copy.deepcopy(base)
         env_cfg["object"] = obj
@@ -148,10 +173,15 @@ def main():
     ap.add_argument("--no-dr", action="store_true", help="evaluate with nominal physics")
     ap.add_argument("--no-multi", action="store_true")
     ap.add_argument("--workers", type=int, default=10)
+    ap.add_argument("--bench", action="store_true", help="standard test conditions for every policy")
+    ap.add_argument("--delay", type=int, default=0, help="fixed actuation delay in control steps (--bench)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
-    out = Path(args.out) if args.out else ROOT / "results" / (Path(args.ckpt).parents[1].name + "_eval.json")
-    evaluate(args.ckpt, args.objects, args.episodes, args.seed, not args.no_dr, out, args.workers, not args.no_multi)
+    name = Path(args.ckpt).parents[1].name
+    default = f"bench/{name}_d{args.delay}.json" if args.bench else f"{name}_eval.json"
+    out = Path(args.out) if args.out else ROOT / "results" / default
+    evaluate(args.ckpt, args.objects, args.episodes, args.seed, not args.no_dr, out, args.workers, not args.no_multi,
+             args.bench, args.delay)
 
 
 if __name__ == "__main__":

@@ -53,10 +53,34 @@ class TorchRewardScaler:
         self.mean, self.var, self.count = d["mean"], d["var"], d["count"]
 
 
+def expand_privileged(ck: dict, ac, new_dims: tuple):
+    """Resume a checkpoint into a critic that sees MORE privileged inputs (e.g. procedural shape
+    parameters appended to the privileged state). The new inputs get zero weights (and zero Adam
+    moments), so the resumed critic computes exactly the same values as before and learns to use
+    the new inputs from there. Only the privileged dimension may grow; the actor is untouched."""
+    obs_dim, old_priv, act_dim = ck["dims"]
+    n_obs, n_priv, n_act = new_dims
+    assert (obs_dim, act_dim) == (n_obs, n_act) and n_priv > old_priv, (ck["dims"], new_dims)
+    extra = n_priv - old_priv
+    sd = ck["model"]
+    sd["priv_norm.mean"] = torch.cat([sd["priv_norm.mean"], sd["priv_norm.mean"].new_zeros(extra)])
+    sd["priv_norm.var"] = torch.cat([sd["priv_norm.var"], sd["priv_norm.var"].new_ones(extra)])
+    w = sd["critic.0.weight"]
+    sd["critic.0.weight"] = torch.cat([w, w.new_zeros(w.shape[0], extra)], 1)
+    # Adam state is keyed by parameter index (order of ac.parameters())
+    idx = [n for n, _ in ac.named_parameters()].index("critic.0.weight")
+    st = ck["optim"]["state"].get(idx)
+    if st is not None:
+        for k in ("exp_avg", "exp_avg_sq"):
+            st[k] = torch.cat([st[k], st[k].new_zeros(st[k].shape[0], extra)], 1)
+    print(f"expanded privileged input {old_priv} -> {n_priv} (new critic weights start at zero)", flush=True)
+
+
 def train(cfg: dict, run_dir: Path, resume: str | None = None):
     from envs.curriculum import Curriculum
     from envs.warp_env import WarpReorientEnv
     from models.actor_critic import ActorCritic
+    from training.history import ObsHistory
     from training.buffer import RolloutBuffer
     from training.ppo import PPO, PPOConfig
 
@@ -71,7 +95,9 @@ def train(cfg: dict, run_dir: Path, resume: str | None = None):
     w = cfg.get("warp", {})
     env = WarpReorientEnv(cfg["env"], N, device=str(dev), seed=cfg["seed"], nconmax=w.get("nconmax", 32),
                           njmax=w.get("njmax", 512), settle_ctrl_steps=w.get("settle_ctrl_steps", 3))
-    obs_dim, priv_dim, act_dim = env.obs_dim, env.priv_dim, env.act_dim
+    k_hist = int(cfg["env"].get("obs_history", 1))
+    hist = ObsHistory(k_hist)
+    obs_dim, priv_dim, act_dim = env.obs_dim * k_hist, env.priv_dim, env.act_dim
     mc = cfg["model"]
     ac = ActorCritic(obs_dim, priv_dim, act_dim, mc["actor_hidden"], mc["critic_hidden"],
                      asymmetric=mc["asymmetric"], init_log_std=mc["init_log_std"]).to(dev)
@@ -84,6 +110,8 @@ def train(cfg: dict, run_dir: Path, resume: str | None = None):
     steps, update = 0, 0
     if resume:
         ck = torch.load(resume, weights_only=False, map_location=dev)
+        if tuple(ck["dims"]) != (obs_dim, priv_dim, act_dim):
+            expand_privileged(ck, ac, (obs_dim, priv_dim, act_dim))
         ac.load_state_dict(ck["model"])
         ppo.opt.load_state_dict(ck["optim"])
         cur.load_state_dict(ck["curriculum"])
@@ -97,6 +125,7 @@ def train(cfg: dict, run_dir: Path, resume: str | None = None):
     csv_path = run_dir / "metrics.csv"
     csv_file = csv_writer = None
     obs, priv = env.reset_all()
+    obs = hist.reset(obs)
     env.reset_stats()
     total = int(cfg["total_steps"])
     t_start = time.time()
@@ -123,9 +152,9 @@ def train(cfg: dict, run_dir: Path, resume: str | None = None):
                 tr = trunc & ~term
                 if tr.any():  # bootstrap through time-limit truncation
                     with torch.no_grad():
-                        r = r + gamma * tr.float() * ac.value(obs_f, priv_f)
+                        r = r + gamma * tr.float() * ac.value(hist.peek(obs_f), priv_f)
                 buf.add(obs, priv, action, logp, r.float(), done.float(), value)
-                obs, priv = nobs, npriv
+                obs, priv = hist.push(nobs, done), npriv
                 steps += N
             torch.cuda.synchronize(dev) if dev.type == "cuda" else None
             t_roll = time.time() - t0

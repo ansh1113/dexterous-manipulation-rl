@@ -68,7 +68,13 @@ def build_model(object_xml: str = "cube", timestep: float = 0.002, cone: str = "
     # --- the real object ---
     obj_spec = mujoco.MjSpec.from_file(str(obj_path))
     frame = wb.add_frame(pos=list(OBJECT_SPAWN))
-    frame.attach_body(obj_spec.body("object"), "obj_", "")
+    obody = frame.attach_body(obj_spec.body("object"), "obj_", "")
+    # Domain randomization changes the object's mass, inertia and inertial frame at runtime. MuJoCo 4
+    # compiles a lone free body as "simple" and caches its mass-matrix diagonal (dof_M0), so the CPU
+    # simulator would keep the compiled mass while gravity used the new one (a 20 g cube fell at g/5,
+    # a 500 g cube at 5g). Non-simple bodies rebuild the mass matrix from body_mass/body_inertia every
+    # step. (MuJoCo Warp ignores the cache, so GPU training was unaffected; see tests/test_mass_dr.py.)
+    obody.simple = 0
 
     # --- ghost target: same geometry, mocap, no collisions, translucent ---
     # The joint is stripped from the XML text rather than deleted from the spec:

@@ -33,8 +33,8 @@
   <text class="s" x="45" y="192">54 physics parameters per episode:</text>
   <text class="s" x="45" y="208">object mass, size, friction; joint</text>
   <text class="s" x="45" y="224">damping, armature; motor gains and</text>
-  <text class="s" x="45" y="240">force limits; gravity tilt</text>
-  <text class="s" x="45" y="258">+ noise on every observation</text>
+  <text class="s" x="45" y="240">force limits; gravity tilt; noise</text>
+  <text class="s" x="45" y="258">+ 0–100 ms delay, generated shapes</text>
   <rect x="33" y="280" width="244" height="74" rx="7" fill="#ffffff" stroke="#264653" stroke-opacity="0.5"/>
   <text class="t" x="45" y="301" style="font-size:13.5px">Automatic curriculum</text>
   <text class="s" x="45" y="320">max target rotation 45° → 180°,</text>
@@ -52,12 +52,13 @@
 
   <!-- privileged -->
   <rect x="340" y="220" width="270" height="145" rx="10" fill="#fff6f3" stroke="#c4553a" stroke-width="1.5" stroke-dasharray="6 4"/>
-  <text class="t" x="355" y="245">Privileged state s (77)</text>
+  <text class="t" x="355" y="245">Privileged state s (95)</text>
   <text class="s" x="355" y="266">true object pose, rotation error  13</text>
   <text class="s" x="355" y="283">success-hold progress  1</text>
   <text class="s" x="355" y="300">fingertip contacts + forces  10</text>
-  <text class="s" x="355" y="317">all randomized physics params  54</text>
-  <text class="lr" x="355" y="345">simulator-only: never given to the actor</text>
+  <text class="s" x="355" y="317">randomized physics params  54</text>
+  <text class="s" x="355" y="333">generated shape (box sizes, offsets)  18</text>
+  <text class="lr" x="355" y="355">simulator-only: never given to the actor</text>
 
   <!-- actor / critic -->
   <rect x="660" y="60" width="230" height="120" rx="10" fill="#eaf5ee" stroke="#2a7d5f" stroke-width="1.5"/>
@@ -69,7 +70,7 @@
 
   <rect x="660" y="240" width="230" height="125" rx="10" fill="#fdf3e1" stroke="#b7862a" stroke-width="1.5"/>
   <text class="t" x="675" y="265">Critic V(o, s)</text>
-  <text class="m" x="675" y="288">181 → 512 → 512 → 256 → 1</text>
+  <text class="m" x="675" y="288">199 → 512 → 512 → 256 → 1</text>
   <text class="s" x="675" y="308">sees o and the privileged s</text>
   <text class="s" x="675" y="325">(asymmetric actor-critic)</text>
   <text class="l" x="675" y="350">training only</text>

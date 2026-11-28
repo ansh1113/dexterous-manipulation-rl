@@ -62,6 +62,7 @@ class EnvConfig:
     max_target_angle_deg: float = 180.0
     action_delay: int = 0               # fixed control-step delay between the policy's action and its execution (stress test)
     action_delay_max: int = 0           # GPU training: per-episode delay drawn from {0..action_delay_max} (latency DR)
+    obs_history: int = 1                # policy input = this many most recent observations, stacked (training/history.py)
     reward: RewardConfig = field(default_factory=RewardConfig)
     dr: DRConfig = field(default_factory=DRConfig)
 
@@ -178,7 +179,9 @@ class ShadowHandReorientEnv(gym.Env):
         d.ctrl[:] = ctrl
         self.prev_target = ctrl.copy()
         self.prev_action = self._ctrl_to_action(ctrl)
-        self.action_queue = [self.prev_action.copy() for _ in range(c.action_delay)]
+        # fixed delay (stress tests) or a fresh random delay per episode (as in latency-randomized training)
+        self.cur_delay = int(self.rng.integers(0, c.action_delay_max + 1)) if c.action_delay_max > 0 else c.action_delay
+        self.action_queue = [self.prev_action.copy() for _ in range(self.cur_delay)]
         mujoco.mj_forward(m, d)
         for _ in range(c.settle_steps):
             mujoco.mj_step(m, d)
@@ -200,7 +203,7 @@ class ShadowHandReorientEnv(gym.Env):
         m, d, c, rc = self.model, self.data, self.cfg, self.cfg.reward
         a = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         a_exec = a
-        if c.action_delay > 0:  # execute the action chosen `action_delay` steps ago
+        if self.cur_delay > 0:  # execute the action chosen `cur_delay` steps ago
             self.action_queue.append(a)
             a_exec = self.action_queue.pop(0)
         target = self.ctrl_lo + 0.5 * (a_exec + 1.0) * (self.ctrl_hi - self.ctrl_lo)

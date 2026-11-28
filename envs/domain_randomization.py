@@ -26,6 +26,8 @@ import numpy as np
 class DRConfig:
     enabled: bool = True
     object_mass: tuple = (0.02, 0.2)          # kg, absolute
+    object_mass_log: bool = False             # sample mass log-uniformly (as many light as heavy objects)
+    procedural_shapes: bool = False           # GPU env only: redraw the object's shape every episode
     object_size_scale: tuple = (0.67, 1.33)   # x nominal (cube half-length 0.03 -> [0.02, 0.04] m)
     object_friction: tuple = (0.5, 1.5)       # sliding friction coefficient, absolute
     joint_damping_scale: tuple = (0.8, 1.2)
@@ -142,7 +144,10 @@ class DomainRandomizer:
         u = lambda r, size=None: rng.uniform(r[0], r[1], size)  # noqa: E731
 
         self.set_size_scale(float(u(c.object_size_scale)))
-        self.set_mass(float(u(c.object_mass)))
+        if c.object_mass_log:
+            self.set_mass(float(np.exp(rng.uniform(np.log(c.object_mass[0]), np.log(c.object_mass[1])))))
+        else:
+            self.set_mass(float(u(c.object_mass)))
 
         f = float(u(c.object_friction))
         roll = np.array([rng.uniform(0.005, 0.02), rng.uniform(0.0005, 0.002)])

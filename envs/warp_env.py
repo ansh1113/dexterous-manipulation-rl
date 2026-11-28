@@ -25,13 +25,14 @@ import torch
 import warp as wp
 
 from envs.hand_env import EnvConfig
+from envs.procedural import aabb_and_rbound, mass_properties, sample_shapes
 from envs.scene import FINGERTIP_BODIES, OBJECT_SPAWN, build_model
 from models import torch_quat as tq
 
 # model fields that domain randomization writes (each gets one copy per world)
 DR_FIELDS = ["geom_size", "geom_pos", "geom_rbound", "geom_aabb", "geom_friction", "body_mass", "body_inertia",
              "body_ipos", "dof_damping", "dof_armature", "actuator_gainprm", "actuator_biasprm",
-             "actuator_forcerange"]
+             "actuator_forcerange", "body_iquat"]
 
 
 class WarpReorientEnv:
@@ -156,6 +157,11 @@ class WarpReorientEnv:
         self.contact_force = z(5)
         self.dr_vec = z(5 + len(hand_jnts) + m.nu + 3 + 2)
         self.size_scale = torch.ones(N, device=dev)
+        self.spawn_lift = z()                     # extra spawn height for objects bigger than the cube
+        self.procedural = bool(c.dr.procedural_shapes)
+        if self.procedural:
+            assert len(obj_geoms) == 3, "procedural shapes need assets/objects/procedural.xml (3 boxes)"
+            self.shape_vec = z(18)                # privileged: half-extents + positions of the 3 boxes
         self.max_target_angle = math.radians(c.max_target_angle_deg)
         self._stats = None
         self.reset_stats()
@@ -207,17 +213,44 @@ class WarpReorientEnv:
                              torch.tensor([1.0, 0.1], device=self.device).expand(n, 2)], 1)
             self.dr_vec[ids] = vec
             self.size_scale[ids] = 1.0
+            self.spawn_lift[ids] = 0.0
+            if self.procedural:
+                self.shape_vec[ids] = 0.0
             return
         g, b = self.scaled_geoms, self.obj_body
         s = self._u(*c.object_size_scale, n)
-        M["geom_size"][ids[:, None], g[None]] = nom["geom_size"][g][None] * s[:, None, None]
-        M["geom_pos"][ids[:, None], g[None]] = nom["geom_pos"][g][None] * s[:, None, None]
-        M["geom_rbound"][ids[:, None], g[None]] = nom["geom_rbound"][g][None] * s[:, None]
-        M["geom_aabb"][ids[:, None], g[None]] = nom["geom_aabb"][g][None] * s[:, None, None, None]
-        M["body_ipos"][ids, b] = nom["body_ipos"][b][None] * s[:, None]
-        mass = self._u(*c.object_mass, n)
-        M["body_mass"][ids, b] = mass
-        M["body_inertia"][ids, b] = nom["body_inertia"][b][None] * (mass / nom["body_mass"][b] * s * s)[:, None]
+        if c.object_mass_log:  # log-uniform: as many light as heavy objects
+            lo, hi = math.log(c.object_mass[0]), math.log(c.object_mass[1])
+            mass = torch.exp(self._u(lo, hi, n))
+        else:
+            mass = self._u(*c.object_mass, n)
+        if self.procedural:
+            he, pos, vis = sample_shapes(n, self.gen, self.device)
+            he, pos = he * s[:, None, None], pos * s[:, None, None]
+            _, com, moments, iquat = mass_properties(he, pos, vis, mass)
+            aabb, rb = aabb_and_rbound(he)
+            og = self.obj_geoms
+            M["geom_size"][ids[:, None], og[None]] = he
+            M["geom_pos"][ids[:, None], og[None]] = pos
+            M["geom_aabb"][ids[:, None], og[None]] = aabb
+            M["geom_rbound"][ids[:, None], og[None]] = rb
+            M["body_mass"][ids, b] = mass
+            M["body_ipos"][ids, b] = com
+            M["body_inertia"][ids, b] = moments
+            M["body_iquat"][ids, b] = iquat
+            radius = torch.where(vis, pos.norm(dim=-1) + he.norm(dim=-1), torch.zeros_like(rb)).amax(1)
+            self.spawn_lift[ids] = radius - 0.03 * math.sqrt(3)
+            self.shape_vec[ids] = torch.cat([he.flatten(1), pos.flatten(1)], 1) * 10.0
+            s = radius / (0.03 * math.sqrt(3))   # reported to the critic as the object's overall scale
+        else:
+            M["geom_size"][ids[:, None], g[None]] = nom["geom_size"][g][None] * s[:, None, None]
+            M["geom_pos"][ids[:, None], g[None]] = nom["geom_pos"][g][None] * s[:, None, None]
+            M["geom_rbound"][ids[:, None], g[None]] = nom["geom_rbound"][g][None] * s[:, None]
+            M["geom_aabb"][ids[:, None], g[None]] = nom["geom_aabb"][g][None] * s[:, None, None, None]
+            M["body_ipos"][ids, b] = nom["body_ipos"][b][None] * s[:, None]
+            M["body_mass"][ids, b] = mass
+            M["body_inertia"][ids, b] = nom["body_inertia"][b][None] * (mass / nom["body_mass"][b] * s * s)[:, None]
+            self.spawn_lift[ids] = 0.03 * (s - 1.0)
         fr = self._u(*c.object_friction, n)
         roll = torch.stack([self._u(0.005, 0.02, n), self._u(0.0005, 0.002, n)], 1)
         og = self.obj_geoms
@@ -271,7 +304,7 @@ class WarpReorientEnv:
         q[:, self.hq] = qh
         pos = self.origin.expand(n, 3).clone()
         pos[:, :2] += self._u(-0.01, 0.01, n, 2)
-        pos[:, 2] += 0.03 * (self.size_scale[ids] - 1.0) + 0.005
+        pos[:, 2] += self.spawn_lift[ids] + 0.005
         q[:, self.oq: self.oq + 3] = pos
         q[:, self.oq + 3: self.oq + 7] = tq.random_quat(n, self.device, self.gen)
         self.qpos[ids] = q
@@ -424,7 +457,8 @@ class WarpReorientEnv:
         err = tq.distance(q, self.target_quat)
         return torch.cat([obj_pos, tq.canonical(q), tq.diff(q, self.target_quat), err[:, None],
                           (self.hold.float() / self.cfg.success_hold)[:, None], self.contact_flags,
-                          self.contact_force.clamp(max=10.0), self.dr_vec], 1)
+                          self.contact_force.clamp(max=10.0), self.dr_vec]
+                         + ([self.shape_vec] if self.procedural else []), 1)
 
     # =========================================================================== stats
     def reset_stats(self):

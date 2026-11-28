@@ -1,0 +1,102 @@
+seed: 1
+device: cuda:0
+total_steps: 250000000
+num_envs: 8192
+horizon: 16
+log_every: 1
+print_every: 10
+save_every: 100
+env:
+  object: cube
+  timestep: 0.005
+  cone: pyramidal
+  frame_skip: 10
+  max_steps: 200
+  action_ema: 0.5
+  success_threshold: 0.1
+  success_hold: 10
+  resample_goal_on_success: true
+  drop_height: 0.0
+  drop_radius: 0.12
+  init_qpos_noise: 0.05
+  settle_steps: 40
+  reward:
+    orient_type: inverse
+    orient_weight: 1.0
+    orient_eps: 0.1
+    pos_weight: 10.0
+    contact_weight: 0.1
+    smooth_weight: 0.01
+    action_weight: 0.0
+    success_bonus: 250.0
+    drop_penalty: 50.0
+  dr:
+    enabled: true
+    object_mass:
+    - 0.02
+    - 0.2
+    object_size_scale:
+    - 0.67
+    - 1.33
+    object_friction:
+    - 0.5
+    - 1.5
+    joint_damping_scale:
+    - 0.8
+    - 1.2
+    actuator_kp_scale:
+    - 0.85
+    - 1.15
+    armature_scale:
+    - 0.8
+    - 1.2
+    force_limit_scale:
+    - 0.85
+    - 1.15
+    gravity_scale:
+    - 0.95
+    - 1.05
+    gravity_tilt_deg: 2.0
+    obs_noise_qpos: 0.01
+    obs_noise_qvel: 0.05
+    obs_noise_obj_pos: 0.002
+    obs_noise_obj_rot: 0.02
+warp:
+  nconmax: 32
+  njmax: 512
+  settle_ctrl_steps: 3
+curriculum:
+  enabled: false
+  start_deg: 45
+  step_deg: 15
+  max_deg: 180
+  window: 5000
+  promote_at: 0.7
+  min_goals_per_stage: 5000
+model:
+  asymmetric: true
+  actor_hidden:
+  - 512
+  - 256
+  - 256
+  critic_hidden:
+  - 512
+  - 512
+  - 256
+  init_log_std: -0.5
+ppo:
+  lr: 0.0005
+  lr_schedule: adaptive
+  gamma: 0.99
+  lam: 0.95
+  clip: 0.2
+  value_clip: 0.2
+  epochs: 5
+  num_minibatches: 4
+  value_coef: 1.0
+  entropy_start: 0.0
+  entropy_end: 0.0
+  max_grad_norm: 1.0
+  target_kl: 0.016
+  bounds_coef: 0.01
+normalize_reward: true

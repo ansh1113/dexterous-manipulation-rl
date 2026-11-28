@@ -1,0 +1,194 @@
+{
+  "full": [
+    {
+      "succ": 95.0,
+      "succ90": 97.0,
+      "drop": 5.0,
+      "err": 7.521238115597328,
+      "consec": 9.65,
+      "jerk": 5.503328134651363,
+      "n": 200,
+      "run": "abl_full_s0_eval.json"
+    },
+    {
+      "succ": 98.5,
+      "succ90": 98.5,
+      "drop": 1.5,
+      "err": 3.646447516739331,
+      "consec": 11.22,
+      "jerk": 5.58216376459665,
+      "n": 200,
+      "run": "abl_full_s1_eval.json"
+    },
+    {
+      "succ": 99.0,
+      "succ90": 97.5,
+      "drop": 1.0,
+      "err": 2.8963864807096944,
+      "consec": 11.24,
+      "jerk": 5.156241896728497,
+      "n": 200,
+      "run": "abl_full_s2_eval.json"
+    }
+  ],
+  "no_dr": [
+    {
+      "succ": 85.0,
+      "succ90": 86.5,
+      "drop": 13.5,
+      "err": 13.281792744798897,
+      "consec": 7.465,
+      "jerk": 6.470761426290189,
+      "n": 200,
+      "run": "abl_no_dr_s0_eval.json"
+    },
+    {
+      "succ": 82.5,
+      "succ90": 83.5,
+      "drop": 17.0,
+      "err": 17.923236299160084,
+      "consec": 6.355,
+      "jerk": 6.08801092758172,
+      "n": 200,
+      "run": "abl_no_dr_s1_eval.json"
+    },
+    {
+      "succ": 87.0,
+      "succ90": 87.0,
+      "drop": 12.5,
+      "err": 15.702063967673734,
+      "consec": 6.755,
+      "jerk": 6.7290821002312455,
+      "n": 200,
+      "run": "abl_no_dr_s2_eval.json"
+    }
+  ],
+  "no_curriculum": [
+    {
+      "succ": 97.5,
+      "succ90": 98.0,
+      "drop": 2.5,
+      "err": 5.716198901057823,
+      "consec": 10.99,
+      "jerk": 5.731690213298042,
+      "n": 200,
+      "run": "abl_no_curriculum_s0_eval.json"
+    },
+    {
+      "succ": 98.5,
+      "succ90": 99.0,
+      "drop": 1.5,
+      "err": 3.8457816746058984,
+      "consec": 11.955,
+      "jerk": 5.619506144651248,
+      "n": 200,
+      "run": "abl_no_curriculum_s1_eval.json"
+    },
+    {
+      "succ": 98.0,
+      "succ90": 96.0,
+      "drop": 2.0,
+      "err": 4.531910497769113,
+      "consec": 11.59,
+      "jerk": 5.694070675507166,
+      "n": 200,
+      "run": "abl_no_curriculum_s2_eval.json"
+    }
+  ],
+  "symmetric": [
+    {
+      "succ": 94.5,
+      "succ90": 96.5,
+      "drop": 5.0,
+      "err": 7.5524922826967416,
+      "consec": 9.515,
+      "jerk": 5.493213149464908,
+      "n": 200,
+      "run": "abl_symmetric_s0_eval.json"
+    },
+    {
+      "succ": 96.0,
+      "succ90": 98.0,
+      "drop": 3.5000000000000004,
+      "err": 7.262150743719254,
+      "consec": 9.275,
+      "jerk": 4.80805386270945,
+      "n": 200,
+      "run": "abl_symmetric_s1_eval.json"
+    },
+    {
+      "succ": 96.5,
+      "succ90": 95.5,
+      "drop": 3.5000000000000004,
+      "err": 6.630675316368122,
+      "consec": 9.85,
+      "jerk": 5.496948385709406,
+      "n": 200,
+      "run": "abl_symmetric_s2_eval.json"
+    }
+  ],
+  "no_smooth": [
+    {
+      "succ": 96.5,
+      "succ90": 97.5,
+      "drop": 3.5000000000000004,
+      "err": 6.683830854697777,
+      "consec": 9.335,
+      "jerk": 6.183243252081552,
+      "n": 200,
+      "run": "abl_no_smooth_s0_eval.json"
+    },
+    {
+      "succ": 98.5,
+      "succ90": 97.5,
+      "drop": 1.5,
+      "err": 3.902617671688274,
+      "consec": 10.62,
+      "jerk": 5.797088886332221,
+      "n": 200,
+      "run": "abl_no_smooth_s1_eval.json"
+    },
+    {
+      "succ": 96.5,
+      "succ90": 98.0,
+      "drop": 3.5000000000000004,
+      "err": 6.448151325565316,
+      "consec": 10.965,
+      "jerk": 6.51728249489177,
+      "n": 200,
+      "run": "abl_no_smooth_s2_eval.json"
+    }
+  ],
+  "latency_dr": [
+    {
+      "succ": 85.5,
+      "succ90": 91.5,
+      "drop": 12.5,
+      "err": 17.45043794569225,
+      "consec": 5.12,
+      "jerk": 4.584636683290588,
+      "n": 200,
+      "run": "abl_latency_dr_s0_eval.json"
+    },
+    {
+      "succ": 87.5,
+      "succ90": 90.0,
+      "drop": 12.0,
+      "err": 17.082651712865097,
+      "consec": 5.375,
+      "jerk": 5.023321353528536,
+      "n": 200,
+      "run": "abl_latency_dr_s1_eval.json"
+    },
+    {
+      "succ": 88.5,
+      "succ90": 89.0,
+      "drop": 10.5,
+      "err": 15.8910110544075,
+      "consec": 4.84,
+      "jerk": 5.003470883631993,
+      "n": 200,
+      "run": "abl_latency_dr_s2_eval.json"
+    }
+  ]
+}
