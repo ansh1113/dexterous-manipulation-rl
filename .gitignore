@@ -4,7 +4,6 @@ __pycache__/
 .DS_Store
 MUJOCO_LOG.TXT
 logs/
-.claude/settings.local.json
 
 # runs: keep configs and training logs; keep only the final checkpoints of the reported policies
 runs/*/tb/
