@@ -13,6 +13,7 @@ runs/*/checkpoints/*.pt
 !runs/gpu_full/checkpoints/latest.pt
 !runs/v3_s*/checkpoints/latest.pt
 !runs/v4_s*/checkpoints/latest.pt
+!runs/v5_s*/checkpoints/latest.pt
 runs/v2_s2_peek/
 runs/v4_2B_s*/
 

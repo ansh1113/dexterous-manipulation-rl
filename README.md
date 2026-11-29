@@ -5,39 +5,40 @@ A 24-joint Shadow Hand learns to turn an object to any target orientation, using
 The final policy keeps working when every motor command arrives **50–100 ms late**, as it would on a real robot, and it handles **objects it never trained on**.
 
 <p align="center">
-  <img src="docs/media/v4_cube_delay100ms.gif" width="32%" alt="Final policy turning the cube with 100 ms actuation delay">
-  <img src="docs/media/v4_cube_multi_goal.gif" width="32%" alt="Final policy turning the cube to a sequence of random targets">
-  <img src="docs/media/v4_capsule_delay50ms.gif" width="32%" alt="Final policy turning a capsule it never trained on, with 50 ms delay">
+  <img src="docs/media/v5_cube_delay100ms.gif" width="32%" alt="Final policy turning the cube with 100 ms actuation delay">
+  <img src="docs/media/v5_cube_multi_goal.gif" width="32%" alt="Final policy turning the cube to a sequence of random targets">
+  <img src="docs/media/v5_capsule_delay50ms.gif" width="32%" alt="Final policy turning a capsule it never trained on, with 50 ms delay">
   <br>
-  <em>Left: cube, every action executed 100 ms late. Middle: cube, no delay: 15 random targets in 20 s. Right: a capsule, never seen in training, 50 ms delay. The translucent object is the target; a target counts when it is held within 5.7° for 0.5 s. Each clip is the first episode recorded (seed 10000), not a selected one.</em>
+  <em>Left: cube, every action executed 100 ms late. Middle: cube, no delay: 13 random targets in 20 s. Right: a capsule, never seen in training, 50 ms delay. The translucent object is the target; a target counts when it is held within 5.7° for 0.5 s. Each clip is the first episode recorded (seed 10000), not a selected one.</em>
 </p>
 
 ## Headline results
 
 Every policy is tested under **identical conditions**: the cube plus 7 objects never used in training, randomized physics, and a fixed actuation delay. Each number is the mean over the 8 objects, with 3 training seeds × 100 episodes per object.
 
-<p align="center"><img src="results/benchmark.png" width="85%" alt="Mean success over 8 objects at 0, 50 and 100 ms delay for v1, v2 and the final v4 policy"></p>
+<p align="center"><img src="results/benchmark.png" width="85%" alt="Mean success over 8 objects at 0, 50 and 100 ms delay for v1, v2 and the final v5 policy"></p>
 
 | Policy | No delay | 50 ms delay | 100 ms delay |
 |---|---|---|---|
 | v1: cube only, no delay (1B steps) | 75.0 | 8.9 | 0.2 |
 | v2: everything from scratch (3 seeds, 1.6B) | 70.4 ± 1.4 | 60.2 ± 0.1 | 50.1 ± 3.4 |
-| **v4: final** (3 seeds, 2.8B) | **81.5 ± 1.3** | **69.8 ± 1.3** | **51.0 ± 3.3** |
+| v4: staged, before widening ranges (3 seeds, 2.8B) | 81.5 ± 1.3 | 69.8 ± 1.3 | 51.0 ± 3.3 |
+| **v5: final** (3 seeds, 3.1B) | **83.0 ± 0.9** | **70.0 ± 2.0** | **49.5 ± 3.1** |
 
 **Final policy, per object** (success on single-goal episodes with any target orientation; 300 episodes per cell, 95% Wilson intervals):
 
 | Object | No delay | 50 ms | 100 ms |
 |---|---|---|---|
-| Cube (trained) | 98% [96, 99] | 94% [90, 96] | 78% [73, 82] |
-| Sphere | 98% [96, 99] | 94% [91, 96] | 79% [74, 84] |
-| Cylinder | 92% [88, 94] | 87% [83, 90] | 65% [59, 70] |
-| Ellipsoid | 88% [84, 91] | 75% [69, 79] | 50% [45, 56] |
-| Jack (6-armed) | 87% [82, 90] | 75% [69, 79] | 57% [52, 63] |
-| Capsule | 81% [77, 85] | 64% [59, 70] | 36% [30, 41] |
-| L-block | 69% [63, 74] | 44% [39, 50] | 28% [23, 33] |
-| Dumbbell | 39% [34, 45] | 26% [21, 31] | 15% [11, 19] |
+| Cube (trained) | 99% [97, 99] | 93% [90, 95] | 74% [68, 78] |
+| Sphere | 98% [96, 99] | 94% [91, 96] | 79% [74, 83] |
+| Cylinder | 93% [90, 96] | 84% [79, 87] | 65% [59, 70] |
+| Ellipsoid | 90% [86, 93] | 74% [69, 79] | 49% [43, 55] |
+| Jack (6-armed) | 88% [84, 91] | 78% [73, 83] | 54% [48, 60] |
+| Capsule | 84% [79, 87] | 63% [57, 68] | 42% [37, 48] |
+| L-block | 69% [64, 74] | 48% [42, 54] | 22% [18, 27] |
+| Dumbbell | 43% [38, 49] | 26% [21, 31] | 11% [8, 15] |
 
-The policy that only trained on a cube with no delay (v1) drops to 0–1% on every object at 100 ms. The final policy keeps 78% on the cube and 15–79% on the seven unseen shapes.
+The policy that only trained on a cube with no delay (v1) drops to 0–1% on every object at 100 ms. The final policy keeps 74% on the cube and 11–79% on the seven unseen shapes.
 
 **What's in this project**
 
@@ -144,13 +145,14 @@ Targets start within 45° of the current orientation. Once 70% of the last 5,000
 
 ## How the final policy was trained
 
-The final policy is trained in three stages. Each stage resumes the previous checkpoint with its optimizer state, and every stage was run for 3 seeds.
+The final policy is trained in four stages. Each stage resumes the previous checkpoint with its optimizer state, and every stage was run for 3 seeds.
 
 | Stage | Adds | Steps | Time (RTX 4090) |
 |---|---|---|---|
 | 1 (v1) | cube, randomized physics, curriculum | 1.0B | 3.7 h |
 | 2 (v3) | random actuation delay, 0–100 ms | +0.6B | 2.2 h |
-| 3 (v4, final) | procedurally generated shapes | +1.2B | 4.8 h |
+| 3 (v4) | procedurally generated shapes | +1.2B | 4.8 h |
+| 4 (v5, final) | wider object mass (20–500 g) and motor strength (0.5–1.3×) | +0.3B | 1.0 h |
 
 <p align="center"><img src="results/training_curves.png" width="100%" alt="Stage 1 training curves"></p>
 
@@ -160,12 +162,14 @@ The final policy is trained in three stages. Each stage resumes the previous che
 
 **Stage 3** widens the critic for the 18 shape parameters. The new input weights start at zero (and so do their Adam moments), so the critic initially computes exactly what it did before; see `expand_privileged` in [`training/train_gpu.py`](training/train_gpu.py). Training on shapes lifted every unseen object. At 100 ms the mean over the 8 objects goes from 39.8 (stage 2) to 51.0, and with no delay from 76.8 to 81.5.
 
+**Stage 4** widens the mass range to 20–500 g (log-uniform, so light and heavy objects stay equally common) and motor strength to 0.5–1.3×. Stress tests on stage 3 had shown it losing ground beyond its training ranges: 76.5% at 500 g and 51.5% at half motor strength. After stage 4 these are 90.5% and 70%, while the benchmark stays level (83.0 / 70.0 / 49.5 against 81.5 / 69.8 / 51.0; per-seed differences at 100 ms are −3.6, 0.0 and −0.8).
+
 **Why staged instead of from scratch.** v2 trained a single run from scratch with every change at once:
 - procedural shapes
 - 10–500 g objects, friction down to 0.3
 - a 4-frame observation history and larger networks
 
-It plateaued at 57% goal success on its own training mix after 1.6B steps. Measuring that mix by condition showed why. It spent its capacity on cases harder than any test object: friction below 0.5 reached only 34%, compound shapes 57–60% and single boxes 83%. On the benchmark, the staged policy beats v2 with no delay (81.5 vs 70.4) and at 50 ms (69.8 vs 60.2), and matches it at 100 ms (51.0 vs 50.1, within seed variation). The latency ablation below also shows that delay robustness needs no observation history. Per-object tables for every policy are in [`results/bench/summary.md`](results/bench/summary.md).
+It plateaued at 57% goal success on its own training mix after 1.6B steps. Measuring that mix by condition showed why. It spent its capacity on cases harder than any test object: friction below 0.5 reached only 34%, compound shapes 57–60% and single boxes 83%. On the benchmark, the staged policy beats v2 with no delay (83.0 vs 70.4) and at 50 ms (70.0 vs 60.2), and matches it at 100 ms (49.5 vs 50.1, within seed variation). The latency ablation below also shows that delay robustness needs no observation history. Per-object tables for every policy are in [`results/bench/summary.md`](results/bench/summary.md).
 
 ## Ablations
 
@@ -199,20 +203,20 @@ Three points at zero delay buy 36× the success at 100 ms.
 
 Each physics factor is pushed beyond its training range **one at a time**, with everything else randomized as in training and no delay unless the factor is delay. Each point is 200 single-goal episodes on the cube.
 
-<p align="center"><img src="results/stress_compare.png" width="100%" alt="Success rate as each physics factor is pushed outside its training range, v1 vs final policy"></p>
+<p align="center"><img src="results/stress_compare.png" width="100%" alt="Success rate as each physics factor is pushed outside its training range, v1 vs the final v5 policy"></p>
 
 | Factor (training range) | Pushed to | v1 | Final |
 |---|---|---|---|
-| Actuation delay (v1: none; final: 0–100 ms) | 50 / 100 / **150 ms** | 19% / 0.5% / 0% | **93.5% / 82.5% / 65%** |
-| Sensor noise (1×) | 8× | 13.5% | **57%** |
-| Object size (0.67–1.33×) | 0.55× | 86% | **92%** |
-| Friction (0.5–1.5) | 0.2 / 2.5 | 80.5% / 99% | 80% / 98.5% |
-| Object mass (20–200 g) | 20 g / 500 g | 94.5% / 91.5% | 92% / 76.5% |
-| Motor strength (0.85–1.15×) | 0.6× / 0.5× | 94.5% / 84% | 84% / 51.5% |
+| Actuation delay (v1: none; final: 0–100 ms) | 50 / 100 / **150 ms** | 19% / 0.5% / 0% | **90% / 76.5% / 65%** |
+| Sensor noise (1×) | 8× | 13.5% | **52%** |
+| Object size | 0.55× / 1.5× | 86% / 90.5% | 91% / 79.5% |
+| Friction (0.5–1.5) | 0.2 / 2.5 | 80.5% / 99% | **84.5%** / 98% |
+| Object mass (final: 20–500 g) | 20 g / 400 g / 500 g | 94.5% / 94% / 91.5% | 92% / 94.5% / 90.5% |
+| Motor strength (final: 0.5–1.3×) | 0.6× / 0.5× | 94.5% / 84% | 91% / 70% |
 
 - **Latency:** the final policy holds 65% even at 150 ms, 50% beyond anything it trained on.
-- **Sensor noise:** it tolerates 8× the training noise far better than v1 (57% vs 13.5%).
-- **Weaker:** heavy objects and very weak motors. Inside the training ranges both policies stay at 93–98%. Beyond them, the final policy loses more: 76.5% at 500 g and 51.5% at half motor strength.
+- **Sensor noise:** it tolerates 8× the training noise far better than v1 (52% vs 13.5%).
+- **Heavy objects and weak motors:** fixed in stage 4 (500 g: 76.5% → 90.5%; half motor strength: 51.5% → 70%).
 
 ## What the policy learned
 
@@ -220,7 +224,7 @@ Each physics factor is pushed beyond its training range **one at a time**, with 
 
 <p align="center"><img src="results/contact_heatmap.png" width="70%" alt="Fingertip contact rates per object"></p>
 
-The policy relies on the **thumb and little finger** (about 44% and 53% of the time on the cube), with the index finger helping (22%). It barely uses the middle and ring fingers. The same strategy carries over to every object, with fewer contacts on the shapes it finds hardest. Nothing in the reward asks for a human-like grasp.
+The policy relies on the **thumb and little finger** (about 45% and 52% of the time on the cube), with the index finger helping (26%). It barely uses the middle and ring fingers. The same strategy carries over to every object, with fewer contacts on the shapes it finds hardest. Nothing in the reward asks for a human-like grasp.
 
 **How its internal state is organized.** This is a t-SNE of the actor's last hidden layer over 3,800 states from multi-goal rollouts. It is the same embedding three times, colored three ways:
 
@@ -256,7 +260,7 @@ Nobody designed this "roll, then grip" structure; it came out of the reward, and
 
 - **Simulation only.** Nothing here has run on a physical hand. Delay, sensor noise and physics randomization target the best-known parts of the sim-to-real gap; contact dynamics and actuator models on real hardware will still differ.
 - **State-based.** The policy gets the object's pose from the simulator, as it would from a motion-capture system; learning from camera images is the natural next step.
-- **Hardest cases:** the dumbbell (39% with no delay) and the L-block at 100 ms (28%) remain the weakest; both are long, lopsided shapes that the palm-up hand tends to roll off.
+- **Next stage (in progress):** training shapes with curved and bar-like parts (rods, dumbbells, hammers, crosses, peanuts; `envs/procedural.py`), aimed at the long and round objects that score lowest (dumbbell, L-block), with a fresh held-out set the new generator cannot make (ring, cone, octahedron, teardrop).
 
 ## Reproducing
 
@@ -265,23 +269,25 @@ Nobody designed this "roll, then grip" structure; it came out of the reward, and
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest tests/
-python -m evaluation.evaluate --ckpt runs/v4_s0/checkpoints/latest.pt --bench --delay 2 \
+python -m evaluation.evaluate --ckpt runs/v5_s0/checkpoints/latest.pt --bench --delay 2 \
     --objects cube sphere cylinder l_block capsule ellipsoid dumbbell jack --episodes 100
-python -m evaluation.stress   --ckpt runs/v4_s0/checkpoints/latest.pt
-python -m evaluation.visualize gifs --ckpt runs/v4_s0/checkpoints/latest.pt --object cube --delay 2 --multi-only
+python -m evaluation.stress   --ckpt runs/v5_s0/checkpoints/latest.pt
+python -m evaluation.visualize gifs --ckpt runs/v5_s0/checkpoints/latest.pt --object cube --delay 2 --multi-only
 
 # GPU (Linux + NVIDIA): the three training stages and the ablations
 bash scripts/setup_pod.sh                                # installs mujoco-warp etc. into /root/venv
 python -m training.train_gpu --name gpu_full             # stage 1: 1B steps
 bash scripts/run_v3.sh 0                                 # stage 2: + delay
 TOTAL=2800000000 bash scripts/run_v4.sh 0                # stage 3: + procedural shapes, to 2.8B steps
+bash scripts/run_v5.sh 0                                 # stage 4: wider mass and motor-strength ranges
 bash scripts/run_ablations.sh                            # 6 variants x 3 seeds x 250M steps
 python -m evaluation.ablations eval && python -m evaluation.ablations report
 python -m evaluation.latency_ablation
 ```
 
 Included checkpoints:
-- the final policies: `runs/v4_s{0,1,2}/checkpoints/latest.pt`
+- the final policies: `runs/v5_s{0,1,2}/checkpoints/latest.pt`
+- stage 3: `runs/v4_s*`
 - stage 2: `runs/v3_s*`
 - stage 1: `runs/gpu_full`
 

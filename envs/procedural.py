@@ -123,3 +123,192 @@ def aabb_and_rbound(he: torch.Tensor):
     """Geom-local AABB (centre, half-size) and bounding-sphere radius of boxes."""
     aabb = torch.stack([torch.zeros_like(he), he], -2)             # (n,3,2,3)
     return aabb, he.norm(dim=-1)
+
+
+# ================================================================================================
+# Curved training shapes (assets/objects/procedural_curved.xml): 3 boxes + 2 capsules + 2 spheres
+# ================================================================================================
+# Geom order and types are fixed per model (MuJoCo Warp batches sizes and positions per world, not
+# geom types). Capsule c0 lies along the body x axis, c1 along y (fixed geom quats in the XML).
+#
+#    50%  box shapes, exactly as sample_shapes():   cuboid / L, T / U, Z, S, step
+#    12%  rod        one capsule
+#    12%  dumbbell   a thin capsule bar with a sphere on each end
+#    10%  hammer     a capsule handle with a box head
+#     8%  cross / T  two crossing capsules
+#     8%  peanut     two overlapping spheres
+#
+# Parts are allowed to overlap, so mass properties are integrated numerically over the union
+# (mass_properties_grid); against the exact box formula the error is below 1%.
+
+CURVED_TYPES = ("box", "box", "box", "capsule_x", "capsule_y", "sphere", "sphere")
+HID = 0.002                     # size of a hidden part (inside a visible one, unreachable by fingers)
+FAMILIES = ("box", "rod", "dumbbell", "hammer", "cross", "peanut")
+FAMILY_P = (0.50, 0.12, 0.12, 0.10, 0.08, 0.08)
+
+
+def _extents(size: torch.Tensor, pos: torch.Tensor):
+    """Body-frame AABB half-sizes (n,7,3) of every part."""
+    half = torch.empty_like(size)
+    half[:, :3] = size[:, :3]
+    r, h = size[:, 3, 0], size[:, 3, 1]
+    half[:, 3] = torch.stack([h + r, r, r], -1)
+    r, h = size[:, 4, 0], size[:, 4, 1]
+    half[:, 4] = torch.stack([r, h + r, r], -1)
+    half[:, 5:] = size[:, 5:, :1].expand(-1, -1, 3)
+    return half
+
+
+def sample_curved(n: int, gen: torch.Generator, dev, p=FAMILY_P):
+    """Returns sizes (n,7,3) in MuJoCo's per-type layout, positions (n,7,3), visible mask (n,7) and
+    the family index (n,)."""
+    size = torch.zeros(n, 7, 3, device=dev)
+    pos = torch.zeros(n, 7, 3, device=dev)
+    vis = torch.zeros(n, 7, dtype=torch.bool, device=dev)
+    cp = torch.cumsum(torch.tensor(p, device=dev), 0)
+    fam = torch.searchsorted(cp, torch.rand(n, device=dev, generator=gen) * cp[-1])
+
+    def U(lo, hi, k):
+        return _u(lo, hi, k, gen, dev)
+
+    # box families: reuse the original generator
+    ib = torch.nonzero(fam == 0).squeeze(1)
+    if len(ib):
+        he, bp, bv = sample_shapes(len(ib), gen, dev)
+        size[ib, :3], pos[ib, :3], vis[ib, :3] = he, bp, bv
+    # rod
+    i = torch.nonzero(fam == 1).squeeze(1)
+    if len(i):
+        size[i, 3, 0], size[i, 3, 1] = U(0.010, 0.022, len(i)), U(0.015, 0.035, len(i))
+        vis[i, 3] = True
+    # dumbbell
+    i = torch.nonzero(fam == 2).squeeze(1)
+    if len(i):
+        k = len(i)
+        h = U(0.02, 0.035, k)
+        size[i, 3, 0], size[i, 3, 1] = U(0.006, 0.010, k), h
+        for j, sgn in ((5, -1.0), (6, 1.0)):
+            size[i, j, 0] = U(0.014, 0.024, k)
+            pos[i, j, 0] = sgn * h
+        vis[i, 3] = vis[i, 5] = vis[i, 6] = True
+    # hammer
+    i = torch.nonzero(fam == 3).squeeze(1)
+    if len(i):
+        k = len(i)
+        h = U(0.02, 0.035, k)
+        size[i, 3, 0], size[i, 3, 1] = U(0.008, 0.014, k), h
+        size[i, 0] = torch.stack([U(0.010, 0.018, k), U(0.015, 0.030, k), U(0.012, 0.020, k)], 1)
+        pos[i, 0, 0] = h
+        vis[i, 0] = vis[i, 3] = True
+    # cross / T
+    i = torch.nonzero(fam == 4).squeeze(1)
+    if len(i):
+        k = len(i)
+        h0 = U(0.02, 0.035, k)
+        size[i, 3, 0], size[i, 3, 1] = U(0.008, 0.015, k), h0
+        size[i, 4, 0], size[i, 4, 1] = U(0.008, 0.015, k), U(0.015, 0.035, k)
+        pos[i, 4, 0] = h0 * U(-1.0, 1.0, k)              # 0: plus sign, +-1: T at an end
+        vis[i, 3] = vis[i, 4] = True
+    # peanut
+    i = torch.nonzero(fam == 5).squeeze(1)
+    if len(i):
+        k = len(i)
+        r0, r1 = U(0.018, 0.030, k), U(0.015, 0.028, k)
+        d = (r0 + r1) * U(0.25, 0.4, k)                   # centres 0.5-0.8 x (r0 + r1) apart: overlap
+        size[i, 5, 0], size[i, 6, 0] = r0, r1
+        pos[i, 5, 0], pos[i, 6, 0] = -d, d
+        vis[i, 5] = vis[i, 6] = True
+
+    # hide unused parts inside the first visible part
+    first = torch.argmax(vis.int(), 1)
+    anchor = pos[torch.arange(n, device=dev), first]
+    hidden = ~vis
+    size = torch.where(hidden[..., None], torch.full_like(size, HID), size)
+    size[:, 3:5, 1] = torch.where(hidden[:, 3:5], torch.full_like(size[:, 3:5, 1], 1e-4), size[:, 3:5, 1])
+    size[:, 5:, 1:] = 0.0
+    size[:, 3:5, 2] = 0.0
+    pos = torch.where(hidden[..., None], anchor[:, None].expand_as(pos), pos)
+
+    # keep every shape hand-sized
+    half = _extents(size, pos)
+    lo = torch.where(vis[..., None], pos - half, pos).amin(1)
+    hi = torch.where(vis[..., None], pos + half, pos).amax(1)
+    f = (MAX_EXTENT / (hi - lo).amax(1)).clamp(max=1.0)
+    return size * f[:, None, None], pos * f[:, None, None], vis, fam
+
+
+def _inside(pts: torch.Tensor, size: torch.Tensor, pos: torch.Tensor, vis: torch.Tensor):
+    """pts (b,P,3) body-frame points -> (b,P) inside the union of the visible parts."""
+    inside = torch.zeros(pts.shape[:2], dtype=torch.bool, device=pts.device)
+    for j, t in enumerate(CURVED_TYPES):
+        d = pts - pos[:, j, None]
+        if t == "box":
+            m = (d.abs() <= size[:, j, None]).all(-1)
+        elif t == "sphere":
+            m = (d * d).sum(-1) <= size[:, j, 0, None] ** 2
+        else:
+            ax = 0 if t == "capsule_x" else 1
+            tt = d[..., ax].clamp(-size[:, j, 1, None], size[:, j, 1, None])
+            dd = d.clone()
+            dd[..., ax] = d[..., ax] - tt
+            m = (dd * dd).sum(-1) <= size[:, j, 0, None] ** 2
+        inside |= m & vis[:, j, None]
+    return inside
+
+
+def mass_properties_grid(size, pos, vis, total_mass, res: int = 32, chunk: int = 256):
+    """Mass properties of the union of the visible parts at uniform density, by integration over a
+    res^3 grid spanning the shape. Returns centre of mass (n,3), principal moments (n,3) and the
+    principal-axes quaternion (n,4), as mass_properties()."""
+    n, dev = size.shape[0], size.device
+    half = _extents(size, pos)
+    lo = torch.where(vis[..., None], pos - half, torch.full_like(pos, 1e3)).amin(1)
+    hi = torch.where(vis[..., None], pos + half, torch.full_like(pos, -1e3)).amax(1)
+    g = (torch.arange(res, device=dev, dtype=torch.float32) + 0.5) / res
+    gx, gy, gz = torch.meshgrid(g, g, g, indexing="ij")
+    unit = torch.stack([gx, gy, gz], -1).reshape(-1, 3)              # (P,3) in [0,1]^3
+    com = torch.empty(n, 3, device=dev)
+    I = torch.empty(n, 3, 3, device=dev)
+    eye = torch.eye(3, device=dev)
+    for a in range(0, n, chunk):
+        b = slice(a, min(a + chunk, n))
+        span = hi[b] - lo[b]
+        pts = lo[b, None] + unit[None] * span[:, None]
+        w = _inside(pts, size[b], pos[b], vis[b]).float()
+        cnt = w.sum(1).clamp(min=1.0)
+        c = (w[..., None] * pts).sum(1) / cnt[:, None]
+        d = pts - c[:, None]
+        dm = (total_mass[b] / cnt)[:, None] * w                       # mass per cell
+        Ii = (dm[..., None, None] * ((d * d).sum(-1)[..., None, None] * eye - d[..., :, None] * d[..., None, :])).sum(1)
+        cell = (span / res) ** 2                                       # each cell's own inertia
+        Ii = Ii + torch.diag_embed(total_mass[b, None] / 12 * torch.stack(
+            [cell[:, 1] + cell[:, 2], cell[:, 0] + cell[:, 2], cell[:, 0] + cell[:, 1]], 1))
+        com[b], I[b] = c, 0.5 * (Ii + Ii.transpose(1, 2))
+    evals, evecs = torch.linalg.eigh(I.double())
+    evecs = evecs.float()
+    flip = torch.linalg.det(evecs) < 0
+    evecs[flip, :, 2] *= -1
+    return com, evals.float().clamp(min=1e-9), _mat_to_quat(evecs)
+
+
+def curved_aabb_and_rbound(size: torch.Tensor):
+    """Geom-local AABB (centre, half-size) and bounding radius for the 7 parts (capsule axis = local z)."""
+    half = torch.empty_like(size)
+    half[:, :3] = size[:, :3]
+    r, h = size[:, 3:5, 0], size[:, 3:5, 1]
+    half[:, 3:5] = torch.stack([r, r, h + r], -1)
+    half[:, 5:] = size[:, 5:, :1].expand(-1, -1, 3)
+    rb = torch.empty(size.shape[:2], device=size.device)
+    rb[:, :3] = size[:, :3].norm(dim=-1)
+    rb[:, 3:5] = h + r
+    rb[:, 5:] = size[:, 5:, 0]
+    return torch.stack([torch.zeros_like(half), half], -2), rb
+
+
+def curved_shape_vec(size: torch.Tensor, pos: torch.Tensor):
+    """Privileged shape parameters (36): the original 18 box values first (so a critic trained on the
+    box-only generator keeps its meaning), then capsule (r, h, pos) x2 and sphere (r, pos) x2."""
+    box = torch.cat([size[:, :3].flatten(1), pos[:, :3].flatten(1)], 1)
+    caps = torch.cat([size[:, 3:5, :2], pos[:, 3:5]], -1).flatten(1)
+    sph = torch.cat([size[:, 5:, :1], pos[:, 5:]], -1).flatten(1)
+    return torch.cat([box, caps, sph], 1) * 10.0

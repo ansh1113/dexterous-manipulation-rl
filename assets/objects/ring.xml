@@ -1,0 +1,26 @@
+<!-- Held-out test object (not in any training generator): a ring of radius 3 cm, 7.5 mm thick. -->
+<mujoco model="ring">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+  </asset>
+  <default>
+    <geom material="object_mat" condim="4" priority="1" friction="1.0 0.01 0.001"/>
+  </default>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom type="capsule" fromto="0.03000 -0.00927 0.00000 0.03000 0.00927 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="0.02972 0.01013 0.00000 0.01882 0.02513 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="0.01809 0.02567 0.00000 0.00045 0.03140 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="-0.00045 0.03140 0.00000 -0.01809 0.02567 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="-0.01882 0.02513 0.00000 -0.02972 0.01013 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="-0.03000 0.00927 0.00000 -0.03000 -0.00927 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="-0.02972 -0.01013 0.00000 -0.01882 -0.02513 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="-0.01809 -0.02567 0.00000 -0.00045 -0.03140 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="0.00045 -0.03140 0.00000 0.01809 -0.02567 0.00000" size="0.0075" mass="0.0100"/>
+      <geom type="capsule" fromto="0.01882 -0.02513 0.00000 0.02972 -0.01013 0.00000" size="0.0075" mass="0.0100"/>
+    </body>
+  </worldbody>
+</mujoco>

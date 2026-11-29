@@ -1,0 +1,18 @@
+<!-- Held-out test object: a cone, 6 cm base diameter, 6.5 cm tall (convex mesh). -->
+<mujoco model="cone">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+    <mesh name="cone_mesh" vertex="0.03000 0.00000 -0.02000 0.02898 0.00776 -0.02000 0.02598 0.01500 -0.02000 0.02121 0.02121 -0.02000 0.01500 0.02598 -0.02000 0.00776 0.02898 -0.02000 0.00000 0.03000 -0.02000 -0.00776 0.02898 -0.02000 -0.01500 0.02598 -0.02000 -0.02121 0.02121 -0.02000 -0.02598 0.01500 -0.02000 -0.02898 0.00776 -0.02000 -0.03000 0.00000 -0.02000 -0.02898 -0.00776 -0.02000 -0.02598 -0.01500 -0.02000 -0.02121 -0.02121 -0.02000 -0.01500 -0.02598 -0.02000 -0.00776 -0.02898 -0.02000 -0.00000 -0.03000 -0.02000 0.00776 -0.02898 -0.02000 0.01500 -0.02598 -0.02000 0.02121 -0.02121 -0.02000 0.02598 -0.01500 -0.02000 0.02898 -0.00776 -0.02000 0.00000 0.00000 0.04500"/>
+  </asset>
+  <default>
+    <geom material="object_mat" condim="4" priority="1" friction="1.0 0.01 0.001"/>
+  </default>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom type="mesh" mesh="cone_mesh" mass="0.1"/>
+    </body>
+  </worldbody>
+</mujoco>

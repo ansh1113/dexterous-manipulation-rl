@@ -25,7 +25,8 @@ import torch
 import warp as wp
 
 from envs.hand_env import EnvConfig
-from envs.procedural import aabb_and_rbound, mass_properties, sample_shapes
+from envs.procedural import (aabb_and_rbound, curved_aabb_and_rbound, curved_shape_vec, mass_properties,
+                             mass_properties_grid, sample_curved, sample_shapes)
 from envs.scene import FINGERTIP_BODIES, OBJECT_SPAWN, build_model
 from models import torch_quat as tq
 
@@ -160,8 +161,10 @@ class WarpReorientEnv:
         self.spawn_lift = z()                     # extra spawn height for objects bigger than the cube
         self.procedural = bool(c.dr.procedural_shapes)
         if self.procedural:
-            assert len(obj_geoms) == 3, "procedural shapes need assets/objects/procedural.xml (3 boxes)"
-            self.shape_vec = z(18)                # privileged: half-extents + positions of the 3 boxes
+            assert len(obj_geoms) in (3, 7), \
+                "procedural shapes need assets/objects/procedural.xml (3 boxes) or procedural_curved.xml (7 parts)"
+            self.curved = len(obj_geoms) == 7     # boxes + capsules + spheres (envs/procedural.py)
+            self.shape_vec = z(36 if self.curved else 18)   # privileged: the generated shape's parameters
         self.max_target_angle = math.radians(c.max_target_angle_deg)
         self._stats = None
         self.reset_stats()
@@ -224,7 +227,28 @@ class WarpReorientEnv:
             mass = torch.exp(self._u(lo, hi, n))
         else:
             mass = self._u(*c.object_mass, n)
-        if self.procedural:
+        if self.procedural and self.curved:
+            size, pos, vis, fam = sample_curved(n, self.gen, self.device)
+            size, pos = size * s[:, None, None], pos * s[:, None, None]
+            com, moments, iquat = mass_properties_grid(size, pos, vis, mass)
+            box = fam == 0      # box-only shapes do not overlap: use the exact formula there
+            if bool(box.any()):
+                _, com[box], moments[box], iquat[box] = mass_properties(size[box, :3], pos[box, :3], vis[box, :3], mass[box])
+            aabb, rb = curved_aabb_and_rbound(size)
+            og = self.obj_geoms
+            M["geom_size"][ids[:, None], og[None]] = size
+            M["geom_pos"][ids[:, None], og[None]] = pos
+            M["geom_aabb"][ids[:, None], og[None]] = aabb
+            M["geom_rbound"][ids[:, None], og[None]] = rb
+            M["body_mass"][ids, b] = mass
+            M["body_ipos"][ids, b] = com
+            M["body_inertia"][ids, b] = moments
+            M["body_iquat"][ids, b] = iquat
+            radius = torch.where(vis, pos.norm(dim=-1) + rb, torch.zeros_like(rb)).amax(1)
+            self.spawn_lift[ids] = radius - 0.03 * math.sqrt(3)
+            self.shape_vec[ids] = curved_shape_vec(size, pos)
+            s = radius / (0.03 * math.sqrt(3))
+        elif self.procedural:
             he, pos, vis = sample_shapes(n, self.gen, self.device)
             he, pos = he * s[:, None, None], pos * s[:, None, None]
             _, com, moments, iquat = mass_properties(he, pos, vis, mass)

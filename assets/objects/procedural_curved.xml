@@ -1,0 +1,26 @@
+<!-- Procedural training object with curved parts: three boxes, two capsules (one along x, one along
+     y) and two spheres on one body. Sizes and positions are re-drawn every episode on the GPU
+     (envs/procedural.py: sample_curved); parts a shape does not use shrink to 2 mm and hide inside
+     one it does. Values below are only the nominal shape: a 6 cm cube with every other part hidden. -->
+<mujoco model="procedural_curved">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+  </asset>
+  <default>
+    <geom material="object_mat" condim="4" priority="1" friction="1.0 0.01 0.001" mass="0.0001"/>
+  </default>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom name="object_g0" type="box" size="0.03 0.03 0.03" mass="0.1"/>
+      <geom name="object_g1" type="box" size="0.002 0.002 0.002"/>
+      <geom name="object_g2" type="box" size="0.002 0.002 0.002"/>
+      <geom name="object_c0" type="capsule" size="0.002 0.0001" quat="0.70710678 0 0.70710678 0"/>
+      <geom name="object_c1" type="capsule" size="0.002 0.0001" quat="0.70710678 -0.70710678 0 0"/>
+      <geom name="object_s0" type="sphere" size="0.002"/>
+      <geom name="object_s1" type="sphere" size="0.002"/>
+    </body>
+  </worldbody>
+</mujoco>

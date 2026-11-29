@@ -1,0 +1,18 @@
+<!-- Held-out test object: a regular octahedron, 7.4 cm vertex to vertex (sharp edges, no flat resting face aligned with the palm). -->
+<mujoco model="octahedron">
+  <asset>
+    <texture name="object_tex" type="cube" fileright="textures/right.png" fileleft="textures/left.png"
+      fileup="textures/up.png" filedown="textures/down.png" filefront="textures/front.png" fileback="textures/back.png"/>
+    <material name="object_mat" texture="object_tex"/>
+    <mesh name="octa_mesh" vertex="0.03700 0.00000 0.00000 -0.03700 0.00000 0.00000 0.00000 0.03700 0.00000 0.00000 -0.03700 0.00000 0.00000 0.00000 0.03700 0.00000 0.00000 -0.03700"/>
+  </asset>
+  <default>
+    <geom material="object_mat" condim="4" priority="1" friction="1.0 0.01 0.001"/>
+  </default>
+  <worldbody>
+    <body name="object">
+      <freejoint name="object_joint"/>
+      <geom type="mesh" mesh="octa_mesh" mass="0.1"/>
+    </body>
+  </worldbody>
+</mujoco>

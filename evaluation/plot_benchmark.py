@@ -18,7 +18,7 @@ OBJECTS = ["cube", "sphere", "cylinder", "l_block", "capsule", "ellipsoid", "dum
 POLICIES = {  # label -> benchmark json stems (one per seed)
     "v1: cube only, no delay": ["gpu_full"],
     "v2: procedural shapes, wide ranges": ["v2_s0", "v2_s1", "v2_s2"],
-    "v4: v1 + delay + procedural shapes (final)": ["v4c_s0", "v4c_s1", "v4c_s2"],
+    "v5: final (delay, procedural shapes, wide ranges)": ["v5_s0", "v5_s1", "v5_s2"],
 }
 COLORS = ["#9aa5b1", "#e9a23b", "#2a7f62"]
 
