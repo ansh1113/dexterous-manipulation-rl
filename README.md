@@ -209,7 +209,7 @@ Each physics factor is pushed beyond its training range **one at a time**, with 
 |---|---|---|---|
 | Actuation delay (v1: none; final: 0–100 ms) | 50 / 100 / **150 ms** | 19% / 0.5% / 0% | **90% / 76.5% / 65%** |
 | Sensor noise (1×) | 8× | 13.5% | **52%** |
-| Object size | 0.55× / 1.5× | 86% / 90.5% | 91% / 79.5% |
+| Object size (v1: 0.67–1.33×; final: 0.85–1.15×) | 0.55× / 1.5× | 86% / 90.5% | 91% / 79.5% |
 | Friction (0.5–1.5) | 0.2 / 2.5 | 80.5% / 99% | **84.5%** / 98% |
 | Object mass (final: 20–500 g) | 20 g / 400 g / 500 g | 94.5% / 94% / 91.5% | 92% / 94.5% / 90.5% |
 | Motor strength (final: 0.5–1.3×) | 0.6× / 0.5× | 94.5% / 84% | 91% / 70% |
@@ -271,6 +271,7 @@ pip install -r requirements.txt
 python -m pytest tests/
 python -m evaluation.evaluate --ckpt runs/v5_s0/checkpoints/latest.pt --bench --delay 2 \
     --objects cube sphere cylinder l_block capsule ellipsoid dumbbell jack --episodes 100
+python -m evaluation.bench_summary                       # results/bench/summary.md from the benchmark JSONs
 python -m evaluation.stress   --ckpt runs/v5_s0/checkpoints/latest.pt
 python -m evaluation.visualize gifs --ckpt runs/v5_s0/checkpoints/latest.pt --object cube --delay 2 --multi-only
 

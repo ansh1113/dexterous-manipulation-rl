@@ -163,8 +163,8 @@
     "size": {
       "label": "Object size (x nominal)",
       "train_range": [
-        0.67,
-        1.33
+        0.85,
+        1.15
       ],
       "rows": [
         {
@@ -381,7 +381,7 @@
       "label": "Action delay (control steps of 50 ms)",
       "train_range": [
         0,
-        0
+        2
       ],
       "rows": [
         {
